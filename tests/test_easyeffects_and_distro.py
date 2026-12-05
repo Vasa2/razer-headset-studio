@@ -1,0 +1,54 @@
+"""Tests for EasyEffects headless environment resilience, distro detection, and volume-sync events."""
+
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(PLUGIN_ROOT, "bin"))
+
+from rhs_ctl import distro, easyeffects, volume_sync  # noqa: E402
+
+
+class EasyEffectsAndDistroTests(unittest.TestCase):
+    def test_ee_env_injects_systemd_display_or_offscreen_fallback(self):
+        with mock.patch.object(easyeffects, "get_systemd_user_environment", return_value={"WAYLAND_DISPLAY": "wayland-1"}):
+            env = easyeffects.build_ee_subprocess_env(headless_ok=True, base_env={})
+        self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
+        self.assertNotIn("QT_QPA_PLATFORM", env)
+
+        with mock.patch.object(easyeffects, "get_systemd_user_environment", return_value={}):
+            env_headless = easyeffects.build_ee_subprocess_env(headless_ok=True, base_env={})
+        self.assertEqual(env_headless.get("QT_QPA_PLATFORM"), "offscreen")
+
+    def test_distro_detection_and_install_commands(self):
+        cases = [
+            ('ID=arch\nPRETTY_NAME="Arch Linux"\n', "arch", "pacman"),
+            ('ID=ubuntu\nID_LIKE=debian\nPRETTY_NAME="Ubuntu 24.04"\n', "debian", "apt"),
+            ('ID=fedora\nPRETTY_NAME="Fedora Linux"\n', "fedora", "dnf"),
+            ('ID=nixos\nPRETTY_NAME="NixOS"\n', "nixos", "services.pipewire.enable"),
+            ('ID=void\nPRETTY_NAME="Void Linux"\n', "void", "xbps-install"),
+        ]
+        for osr_text, exp_family, exp_cmd_substr in cases:
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+                tf.write(osr_text)
+                tf_path = tf.name
+            try:
+                info = distro.detect_distro_info(tf_path)
+                self.assertEqual(info["family"], exp_family)
+                cmd = distro.build_distro_install_command(info["family"], ["pipewire", "easyeffects"])
+                self.assertIn(exp_cmd_substr, cmd)
+            finally:
+                os.unlink(tf_path)
+
+    def test_volume_sync_subscribe_filter_ignores_source_outputs(self):
+        self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on sink #42"), (True, False))
+        self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source #17"), (False, True))
+        self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source-output #9"), (False, False))
+        self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on client #3"), (False, False))
+
+
+if __name__ == "__main__":
+    unittest.main()

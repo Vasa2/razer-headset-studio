@@ -5,7 +5,7 @@
 **DankMaterialShell용 배터리 모니터링, 64-bit 스튜디오 EQ, 7.1 가상 서라운드 및 마이크 DSP 통합 컨트롤러**
 
 [![Version](https://img.shields.io/badge/version-2.0.0-blue?style=flat-square)](../../plugin.json)
-[![DMS](https://img.shields.io/badge/DMS-%3E%3D1.6.1-7C3AED?style=flat-square)](https://github.com/duxlabs-dev/dux-shell)
+[![DMS](https://img.shields.io/badge/DMS-%3E%3D2.0.0-7C3AED?style=flat-square)](https://github.com/duxlabs-dev/dux-shell)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green?style=flat-square)](../../LICENSE)
 [![Audio](https://img.shields.io/badge/audio-PipeWire%20%7C%20EasyEffects-0EA5E9?style=flat-square)](#시스템-요구-사항)
 

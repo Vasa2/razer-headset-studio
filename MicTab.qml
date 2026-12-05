@@ -629,190 +629,40 @@ Column {
                         spacing: Theme.spacingS
                         visible: micPresetCard.isEditingThis
 
-                        Rectangle {
-                            id: micEqBox
+                        Loader {
+                            id: micCurveLoader
                             width: parent.width
                             height: 140
-                            radius: Theme.cornerRadius
-                            color: Theme.surfaceContainerHighest
-                            clip: true
+                            active: micPresetCard.isEditingThis
+                            source: Qt.resolvedUrl("EqCurveEditor.qml")
 
-                            // Линия 0 dB (центр)
-                            Rectangle {
-                                x: 0
-                                y: 16 + 74 * 0.5
-                                width: parent.width
-                                height: 1
-                                color: Theme.surfaceContainerHigh
-                                opacity: 0.6
-                            }
+                            Binding { target: micCurveLoader.item; property: "showBackground"; value: true; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "topY"; value: 16; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "trackHeight"; value: 74; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "minDb"; value: -12.0; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "maxDb"; value: 12.0; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "integerMode"; value: false; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "repaintEnabled"; value: micPresetCard.isEditingThis; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "bands"; value: root.editingMicBands; when: micCurveLoader.status === Loader.Ready }
+                            Binding { target: micCurveLoader.item; property: "freqLabels"; value: root.micFreqLabels; when: micCurveLoader.status === Loader.Ready }
 
-                            StyledText {
-                                x: 4
-                                y: 16 + 74 * 0.5 - 10
-                                text: "0"
-                                font.pixelSize: Theme.fontSizeXSmall - 1
-                                color: Theme.surfaceTextAlpha
-                                opacity: 0.5
-                            }
-
-                            Canvas {
-                                id: cardMicCanvas
-                                Connections { target: root; function onMicCanvasRepaintRequested() { cardMicCanvas.requestPaint(); } }
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Threaded
-
-                                Connections {
-                                    target: root
-                                    function onEditingMicBandsChanged() {
-                                        cardMicCanvas.requestPaint();
-                                    }
-                                }
-
-                                onPaint: {
-                                    var ctx = getContext("2d");
-                                    ctx.reset();
-
-                                    var trackHeight = 74;
-                                    var topY = 16;
-                                    var zeroY = topY + trackHeight * 0.5;
-                                    var colW = width / 10;
-
-                                    var pts = [];
-                                    for (var i = 0; i < 10; i++) {
-                                        var db = (root.editingMicBands && root.editingMicBands.length === 10) ? root.editingMicBands[i] : 0;
-                                        var px = (i + 0.5) * colW;
-                                        var py = topY + trackHeight * ((12.0 - db) / 24.0);
-                                        pts.push({ x: px, y: py });
-                                    }
-
-                                    ctx.beginPath();
-                                    ctx.moveTo(pts[0].x, pts[0].y);
-
-                                    for (var j = 0; j < pts.length - 1; j++) {
-                                        var p0 = (j > 0) ? pts[j - 1] : pts[0];
-                                        var p1 = pts[j];
-                                        var p2 = pts[j + 1];
-                                        var p3 = (j < pts.length - 2) ? pts[j + 2] : p2;
-
-                                        var cp1x = p1.x + (p2.x - p0.x) / 6;
-                                        var cp1y = p1.y + (p2.y - p0.y) / 6;
-                                        var cp2x = p2.x - (p3.x - p1.x) / 6;
-                                        var cp2y = p2.y - (p3.y - p1.y) / 6;
-
-                                        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-                                    }
-
-                                    ctx.strokeStyle = Theme.primary;
-                                    ctx.lineWidth = 2.5;
-                                    ctx.lineCap = "round";
-                                    ctx.lineJoin = "round";
-                                    ctx.stroke();
-
-                                    ctx.lineTo(pts[pts.length - 1].x, zeroY);
-                                    ctx.lineTo(pts[0].x, zeroY);
-                                    ctx.closePath();
-
-                                    var grad = ctx.createLinearGradient(0, topY, 0, topY + trackHeight);
-                                    grad.addColorStop(0, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25));
-                                    grad.addColorStop(1, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.02));
-                                    ctx.fillStyle = grad;
-                                    ctx.fill();
+                            Connections {
+                                target: micCurveLoader.item
+                                ignoreUnknownSignals: true
+                                function onBandEdited(bandIndex, dbVal) {
+                                    root.setMicBandValue(bandIndex, dbVal);
                                 }
                             }
 
-                            Row {
-                                anchors.fill: parent
-
-                                Repeater {
-                                    model: 10
-
-                                    Item {
-                                        id: micColItem
-                                        readonly property int bandIdx: index
-                                        width: micEqBox.width / 10
-                                        height: micEqBox.height
-
-                                        readonly property real bandVal: (root.editingMicBands && root.editingMicBands.length === 10) ? root.editingMicBands[bandIdx] : 0
-                                        readonly property real trackH: 74
-                                        readonly property real topY: 16
-
-                                        StyledText {
-                                            anchors.top: parent.top
-                                            anchors.topMargin: 2
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: (micColItem.bandVal > 0 ? "+" : "") + micColItem.bandVal
-                                            font.pixelSize: Theme.fontSizeXSmall
-                                            font.bold: micColItem.bandVal !== 0
-                                            color: micColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceTextAlpha
-                                        }
-
-                                        Rectangle {
-                                            x: parent.width / 2 - 1
-                                            y: micColItem.topY
-                                            width: 2
-                                            height: micColItem.trackH
-                                            radius: 1
-                                            color: Theme.surfaceContainer
-                                            opacity: 0.8
-                                        }
-
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: 7
-                                            x: parent.width / 2 - 7
-                                            y: micColItem.topY + micColItem.trackH * ((12.0 - micColItem.bandVal) / 24.0) - 7
-                                            color: Theme.surface
-                                            border.color: micColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            border.width: 2
-
-                                            Rectangle {
-                                                anchors.centerIn: parent
-                                                width: 4
-                                                height: 4
-                                                radius: 2
-                                                color: micColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            }
-                                        }
-
-                                        StyledText {
-                                            anchors.bottom: parent.bottom
-                                            anchors.bottomMargin: 4
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: root.micFreqLabels[bandIdx]
-                                            font.pixelSize: Theme.fontSizeXSmall - 1
-                                            color: Theme.surfaceVariantText
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            function applyMouse(my) {
-                                                var rawDb = 12.0 - ((my - micColItem.topY) / micColItem.trackH) * 24.0;
-                                                root.setMicBandValue(micColItem.bandIdx, rawDb);
-                                            }
-
-                                            onPositionChanged: mouse => {
-                                                if (pressed) applyMouse(mouse.y);
-                                            }
-
-                                            onPressed: mouse => {
-                                                applyMouse(mouse.y);
-                                            }
-
-                                            onDoubleClicked: {
-                                                root.setMicBandValue(micColItem.bandIdx, 0);
-                                            }
-                                        }
-                                    }
+                            Connections {
+                                target: root
+                                function onMicCanvasRepaintRequested() {
+                                    if (micCurveLoader.item) micCurveLoader.item.requestCurvePaint();
                                 }
                             }
                         }
 
-                        Row {
+                        Flow {
                             width: parent.width
                             spacing: Theme.spacingS
 
@@ -893,7 +743,7 @@ Column {
 
     StyledText {
         width: parent.width
-        text: root.tr("Для расширенной обработки микрофона (нейросетевое шумоподавление RNNoise, параметрический эквалайзер PipeWire, VST-плагины компрессора) используйте EasyEffects или системный микшер Pavucontrol.")
+        text: root.tr("Для расширенной обработки микрофона (нейросетевое шумоподавление RNNoise, параметрический эквалайзер PipeWire, VST-плагины компрессора) используйте EasyEffects или системный микшер звука.")
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         wrapMode: Text.WordWrap
@@ -914,7 +764,7 @@ Column {
         }
 
         DButton {
-            text: root.tr("Микшер звука Pavucontrol (Входы)")
+            text: root.tr("Системные настройки звука")
             iconName: "settings_voice"
             variant: "tonal"
             buttonHeight: Theme.buttonHeightS

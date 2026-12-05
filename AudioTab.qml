@@ -953,187 +953,33 @@ Column {
                         spacing: Theme.spacingS
                         visible: root.editingIndex === index
 
-                        Rectangle {
-                            id: eqBox
+                        Loader {
+                            id: hwCurveLoader
                             width: parent.width
                             height: 140
-                            radius: Theme.cornerRadius
-                            color: Theme.surfaceContainerHighest
-                            clip: true
+                            active: root.editingIndex === index
+                            source: Qt.resolvedUrl("EqCurveEditor.qml")
 
-                            Rectangle {
-                                x: 0
-                                y: 16 + 74 * (6.0 / 15.0)
-                                width: parent.width
-                                height: 1
-                                color: Theme.surfaceContainerHigh
-                                opacity: 0.6
-                            }
+                            Binding { target: hwCurveLoader.item; property: "showBackground"; value: true; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "topY"; value: 16; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "trackHeight"; value: 74; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "minDb"; value: root.hwEqMin; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "maxDb"; value: root.hwEqMax; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "integerMode"; value: true; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "repaintEnabled"; value: root.editingIndex === index; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "bands"; value: root.editingBands; when: hwCurveLoader.status === Loader.Ready }
+                            Binding { target: hwCurveLoader.item; property: "freqLabels"; value: root.bandFreqLabels; when: hwCurveLoader.status === Loader.Ready }
 
-                            StyledText {
-                                x: 4
-                                y: 16 + 74 * (6.0 / 15.0) - 10
-                                text: "0"
-                                font.pixelSize: Theme.fontSizeXSmall - 1
-                                color: Theme.surfaceTextAlpha
-                                opacity: 0.5
-                            }
-
-                            Canvas {
-                                id: cardCanvas
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Threaded
-
-                                Connections {
-                                    target: root
-                                    function onEditingBandsChanged() {
-                                        cardCanvas.requestPaint();
-                                    }
-                                }
-
-                                onPaint: {
-                                    var ctx = getContext("2d");
-                                    ctx.reset();
-
-                                    var trackHeight = 74;
-                                    var topY = 16;
-                                    var zeroY = topY + trackHeight * (6.0 / 15.0);
-                                    var colW = width / 10;
-
-                                    var pts = [];
-                                    for (var i = 0; i < 10; i++) {
-                                        var db = (root.editingBands && root.editingBands.length === 10) ? root.editingBands[i] : 0;
-                                        var px = (i + 0.5) * colW;
-                                        var py = topY + trackHeight * ((6.0 - db) / 15.0);
-                                        pts.push({ x: px, y: py });
-                                    }
-
-                                    ctx.beginPath();
-                                    ctx.moveTo(pts[0].x, pts[0].y);
-
-                                    for (var j = 0; j < pts.length - 1; j++) {
-                                        var p0 = (j > 0) ? pts[j - 1] : pts[0];
-                                        var p1 = pts[j];
-                                        var p2 = pts[j + 1];
-                                        var p3 = (j < pts.length - 2) ? pts[j + 2] : p2;
-
-                                        var cp1x = p1.x + (p2.x - p0.x) / 6;
-                                        var cp1y = p1.y + (p2.y - p0.y) / 6;
-                                        var cp2x = p2.x - (p3.x - p1.x) / 6;
-                                        var cp2y = p2.y - (p3.y - p1.y) / 6;
-
-                                        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-                                    }
-
-                                    ctx.strokeStyle = Theme.primary;
-                                    ctx.lineWidth = 2.5;
-                                    ctx.lineCap = "round";
-                                    ctx.lineJoin = "round";
-                                    ctx.stroke();
-
-                                    ctx.lineTo(pts[pts.length - 1].x, zeroY);
-                                    ctx.lineTo(pts[0].x, zeroY);
-                                    ctx.closePath();
-
-                                    var grad = ctx.createLinearGradient(0, topY, 0, topY + trackHeight);
-                                    grad.addColorStop(0, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25));
-                                    grad.addColorStop(1, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.02));
-                                    ctx.fillStyle = grad;
-                                    ctx.fill();
-                                }
-                            }
-
-                            Row {
-                                anchors.fill: parent
-
-                                Repeater {
-                                    model: 10
-
-                                    Item {
-                                        id: colItem
-                                        width: eqBox.width / 10
-                                        height: eqBox.height
-
-                                        readonly property int bandVal: (root.editingBands && root.editingBands.length === 10) ? root.editingBands[index] : 0
-                                        readonly property real trackH: 74
-                                        readonly property real topY: 16
-
-                                        StyledText {
-                                            anchors.top: parent.top
-                                            anchors.topMargin: 2
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: (colItem.bandVal > 0 ? "+" : "") + colItem.bandVal
-                                            font.pixelSize: Theme.fontSizeXSmall
-                                            font.bold: colItem.bandVal !== 0
-                                            color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceTextAlpha
-                                        }
-
-                                        Rectangle {
-                                            x: parent.width / 2 - 1
-                                            y: colItem.topY
-                                            width: 2
-                                            height: colItem.trackH
-                                            radius: 1
-                                            color: Theme.surfaceContainer
-                                            opacity: 0.8
-                                        }
-
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: 7
-                                            x: parent.width / 2 - 7
-                                            y: colItem.topY + colItem.trackH * ((6.0 - colItem.bandVal) / 15.0) - 7
-                                            color: Theme.surface
-                                            border.color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            border.width: 2
-
-                                            Rectangle {
-                                                anchors.centerIn: parent
-                                                width: 4
-                                                height: 4
-                                                radius: 2
-                                                color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            }
-                                        }
-
-                                        StyledText {
-                                            anchors.bottom: parent.bottom
-                                            anchors.bottomMargin: 4
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: root.bandFreqLabels[index]
-                                            font.pixelSize: Theme.fontSizeXSmall - 1
-                                            color: Theme.surfaceVariantText
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            function applyMouse(my) {
-                                                var rawDb = 6.0 - ((my - colItem.topY) / colItem.trackH) * 15.0;
-                                                root.setBandValue(index, rawDb);
-                                            }
-
-                                            onPositionChanged: mouse => {
-                                                if (pressed) applyMouse(mouse.y);
-                                            }
-
-                                            onPressed: mouse => {
-                                                applyMouse(mouse.y);
-                                            }
-
-                                            onDoubleClicked: {
-                                                root.setBandValue(index, 0);
-                                            }
-                                        }
-                                    }
+                            Connections {
+                                target: hwCurveLoader.item
+                                ignoreUnknownSignals: true
+                                function onBandEdited(bandIndex, dbVal) {
+                                    root.setBandValue(bandIndex, dbVal);
                                 }
                             }
                         }
 
-                        Row {
+                        Flow {
                             width: parent.width
                             spacing: Theme.spacingS
 
@@ -1540,191 +1386,203 @@ Column {
                             }
                         }
 
-                        // 2. Интерактивный 10-полосный эквалайзер с кривой Canvas
-                        Rectangle {
-                            id: swEqBox
+                        // 2. Переключатель режима редактора: 10-полосный или Параметрический (IIR)
+                        Row {
                             width: parent.width
-                            height: 140
-                            radius: Theme.cornerRadius
-                            color: Theme.surfaceContainerHighest
-                            clip: true
+                            spacing: Theme.spacingXS
 
-                            // Линия 0 dB (ровно по центру, так как диапазон -15..+15 dB)
-                            Rectangle {
-                                x: 0
-                                y: 16 + 74 * 0.5
-                                width: parent.width
-                                height: 1
-                                color: Theme.surfaceContainerHigh
-                                opacity: 0.6
+                            DButton {
+                                text: root.tr("Графический (10 полос)")
+                                iconName: "equalizer"
+                                variant: root.softwareEditorViewMode === 0 ? "filled" : "tonal"
+                                buttonHeight: Theme.buttonHeightXS
+                                onClicked: root.softwareEditorViewMode = 0
                             }
 
-                            StyledText {
-                                x: 4
-                                y: 16 + 74 * 0.5 - 10
-                                text: "0"
-                                font.pixelSize: Theme.fontSizeXSmall - 1
-                                color: Theme.surfaceTextAlpha
-                                opacity: 0.5
-                            }
-
-                            Canvas {
-                                id: swCardCanvas
-                                Connections { target: root; function onSoftwareCanvasRepaintRequested() { swCardCanvas.requestPaint(); } }
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Threaded
-
-                                Connections {
-                                    target: root
-                                    function onEditingSoftwareBandsChanged() {
-                                        swCardCanvas.requestPaint();
-                                    }
-                                }
-
-                                onPaint: {
-                                    var ctx = getContext("2d");
-                                    ctx.reset();
-
-                                    var trackHeight = 74;
-                                    var topY = 16;
-                                    var zeroY = topY + trackHeight * 0.5;
-                                    var colW = width / 10;
-
-                                    var pts = [];
-                                    for (var i = 0; i < 10; i++) {
-                                        var db = (root.editingSoftwareBands && root.editingSoftwareBands.length === 10) ? root.editingSoftwareBands[i] : 0.0;
-                                        var px = (i + 0.5) * colW;
-                                        var py = topY + trackHeight * ((15.0 - db) / 30.0);
-                                        pts.push({ x: px, y: py });
-                                    }
-
-                                    ctx.beginPath();
-                                    ctx.moveTo(pts[0].x, pts[0].y);
-
-                                    for (var j = 0; j < pts.length - 1; j++) {
-                                        var p0 = (j > 0) ? pts[j - 1] : pts[0];
-                                        var p1 = pts[j];
-                                        var p2 = pts[j + 1];
-                                        var p3 = (j < pts.length - 2) ? pts[j + 2] : p2;
-
-                                        var cp1x = p1.x + (p2.x - p0.x) / 6;
-                                        var cp1y = p1.y + (p2.y - p0.y) / 6;
-                                        var cp2x = p2.x - (p3.x - p1.x) / 6;
-                                        var cp2y = p2.y - (p3.y - p1.y) / 6;
-
-                                        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-                                    }
-
-                                    ctx.strokeStyle = Theme.primary;
-                                    ctx.lineWidth = 2.5;
-                                    ctx.lineCap = "round";
-                                    ctx.lineJoin = "round";
-                                    ctx.stroke();
-
-                                    ctx.lineTo(pts[pts.length - 1].x, zeroY);
-                                    ctx.lineTo(pts[0].x, zeroY);
-                                    ctx.closePath();
-
-                                    var grad = ctx.createLinearGradient(0, topY, 0, topY + trackHeight);
-                                    grad.addColorStop(0, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25));
-                                    grad.addColorStop(1, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.02));
-                                    ctx.fillStyle = grad;
-                                    ctx.fill();
-                                }
-                            }
-
-                            Row {
-                                anchors.fill: parent
-
-                                Repeater {
-                                    model: 10
-
-                                    Item {
-                                        id: swColItem
-                                        width: swEqBox.width / 10
-                                        height: swEqBox.height
-
-                                        readonly property real bandVal: (root.editingSoftwareBands && root.editingSoftwareBands.length === 10) ? root.editingSoftwareBands[index] : 0.0
-                                        readonly property real trackH: 74
-                                        readonly property real topY: 16
-
-                                        StyledText {
-                                            anchors.top: parent.top
-                                            anchors.topMargin: 2
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: (swColItem.bandVal > 0 ? "+" : "") + Number(swColItem.bandVal).toFixed(1)
-                                            font.pixelSize: Theme.fontSizeXSmall
-                                            font.bold: swColItem.bandVal !== 0
-                                            color: swColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceTextAlpha
-                                        }
-
-                                        Rectangle {
-                                            x: parent.width / 2 - 1
-                                            y: swColItem.topY
-                                            width: 2
-                                            height: swColItem.trackH
-                                            radius: 1
-                                            color: Theme.surfaceContainer
-                                            opacity: 0.8
-                                        }
-
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: 7
-                                            x: parent.width / 2 - 7
-                                            y: swColItem.topY + swColItem.trackH * ((15.0 - swColItem.bandVal) / 30.0) - 7
-                                            color: Theme.surface
-                                            border.color: swColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            border.width: 2
-
-                                            Rectangle {
-                                                anchors.centerIn: parent
-                                                width: 4
-                                                height: 4
-                                                radius: 2
-                                                color: swColItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                            }
-                                        }
-
-                                        StyledText {
-                                            anchors.bottom: parent.bottom
-                                            anchors.bottomMargin: 4
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: root.bandFreqLabels[index]
-                                            font.pixelSize: Theme.fontSizeXSmall - 1
-                                            color: Theme.surfaceVariantText
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            function applyMouse(my) {
-                                                var rawDb = 15.0 - ((my - swColItem.topY) / swColItem.trackH) * 30.0;
-                                                root.setSoftwareBandValue(index, rawDb);
-                                            }
-
-                                            onPositionChanged: mouse => {
-                                                if (pressed) applyMouse(mouse.y);
-                                            }
-
-                                            onPressed: mouse => {
-                                                applyMouse(mouse.y);
-                                            }
-
-                                            onDoubleClicked: {
-                                                root.setSoftwareBandValue(index, 0.0);
-                                            }
-                                        }
-                                    }
+                            DButton {
+                                text: root.tr("Параметрический (IIR)") + " (" + (root.editingSoftwareParametricBands ? root.editingSoftwareParametricBands.length : 0) + ")"
+                                iconName: "tune"
+                                variant: root.softwareEditorViewMode === 1 ? "filled" : "tonal"
+                                buttonHeight: Theme.buttonHeightXS
+                                onClicked: {
+                                    root.softwareEditorViewMode = 1;
+                                    root.recalc10BandsFromParametric();
                                 }
                             }
                         }
 
+                        // 2a. Интерактивный 10-полосный эквалайзер с кривой Canvas (или предпросмотр кривой в режиме IIR)
+                        Loader {
+                            id: swCurveLoader
+                            width: parent.width
+                            height: 140
+                            active: root.editingSoftwareIndex === index
+                            source: Qt.resolvedUrl("EqCurveEditor.qml")
+
+                            Binding { target: swCurveLoader.item; property: "showBackground"; value: true; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "topY"; value: 16; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "trackHeight"; value: 74; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "minDb"; value: -15.0; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "maxDb"; value: 15.0; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "integerMode"; value: false; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "repaintEnabled"; value: root.editingSoftwareIndex === index; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "bands"; value: root.editingSoftwareBands; when: swCurveLoader.status === Loader.Ready }
+                            Binding { target: swCurveLoader.item; property: "freqLabels"; value: root.bandFreqLabels; when: swCurveLoader.status === Loader.Ready }
+
+                            Connections {
+                                target: swCurveLoader.item
+                                ignoreUnknownSignals: true
+                                function onBandEdited(bandIndex, dbVal) {
+                                    root.softwareEditorViewMode = 0;
+                                    root.setSoftwareBandValue(bandIndex, dbVal);
+                                }
+                            }
+
+                            Connections {
+                                target: root
+                                function onSoftwareCanvasRepaintRequested() {
+                                    if (swCurveLoader.item) swCurveLoader.item.requestCurvePaint();
+                                }
+                            }
+                        }
+
+                        // 2b. Параметрический редактор фильтров EasyEffects IIR
+                        Column {
+                            width: parent.width
+                            spacing: Theme.spacingXS
+                            visible: root.softwareEditorViewMode === 1
+
+                            Repeater {
+                                model: root.editingSoftwareParametricBands
+
+                                Rectangle {
+                                    id: paramRowCard
+                                    required property int index
+                                    required property var modelData
+                                    width: parent.width
+                                    implicitHeight: paramFlow.implicitHeight + Theme.spacingXS * 2
+                                    radius: Theme.cornerRadius
+                                    color: modelData.mute ? Theme.surfaceContainerHigh : Theme.surfaceContainerHighest
+                                    opacity: modelData.mute ? 0.65 : 1.0
+
+                                    Flow {
+                                        id: paramFlow
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: Theme.spacingXS
+                                        spacing: Theme.spacingXS
+
+                                        DButton {
+                                            text: "#" + (paramRowCard.index + 1) + " " + root.getFilterTypeLabel(paramRowCard.modelData.type)
+                                            iconName: root.getFilterTypeIcon(paramRowCard.modelData.type)
+                                            variant: "tonal"
+                                            buttonHeight: Theme.buttonHeightXS
+                                            onClicked: root.cycleParametricBandType(paramRowCard.index)
+                                        }
+
+                                        Row {
+                                            spacing: 4
+                                            DButton {
+                                                text: "-"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandFreq(paramRowCard.index, 0.9)
+                                            }
+                                            StyledText {
+                                                text: root.formatFreq(paramRowCard.modelData.frequency)
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                                width: 68
+                                                horizontalAlignment: Text.AlignHCenter
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            DButton {
+                                                text: "+"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandFreq(paramRowCard.index, 1.1)
+                                            }
+                                        }
+
+                                        Row {
+                                            spacing: 4
+                                            DButton {
+                                                text: "-0.5"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandGain(paramRowCard.index, -0.5)
+                                            }
+                                            StyledText {
+                                                text: (Number(paramRowCard.modelData.gain) > 0 ? "+" : "") + Number(paramRowCard.modelData.gain).toFixed(1) + " dB"
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                font.bold: Number(paramRowCard.modelData.gain) !== 0
+                                                color: root.getFilterTypeColor(paramRowCard.modelData.type)
+                                                width: 64
+                                                horizontalAlignment: Text.AlignHCenter
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            DButton {
+                                                text: "+0.5"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandGain(paramRowCard.index, 0.5)
+                                            }
+                                        }
+
+                                        Row {
+                                            spacing: 4
+                                            DButton {
+                                                text: "Q-"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandQ(paramRowCard.index, -0.1)
+                                            }
+                                            StyledText {
+                                                text: "Q " + Number(paramRowCard.modelData.q || 1.41).toFixed(2)
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                color: Theme.surfaceVariantText
+                                                width: 54
+                                                horizontalAlignment: Text.AlignHCenter
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            DButton {
+                                                text: "Q+"
+                                                variant: "tonal"
+                                                buttonHeight: Theme.buttonHeightXS
+                                                onClicked: root.adjustParametricBandQ(paramRowCard.index, 0.1)
+                                            }
+                                        }
+
+                                        DButton {
+                                            iconName: paramRowCard.modelData.mute ? "volume_off" : "volume_up"
+                                            variant: paramRowCard.modelData.mute ? "filled" : "tonal"
+                                            buttonHeight: Theme.buttonHeightXS
+                                            onClicked: root.toggleParametricBandMute(paramRowCard.index)
+                                        }
+
+                                        DButton {
+                                            iconName: "delete"
+                                            variant: "tonal"
+                                            buttonHeight: Theme.buttonHeightXS
+                                            onClicked: root.removeParametricBand(paramRowCard.index)
+                                        }
+                                    }
+                                }
+                            }
+
+                            DButton {
+                                text: root.tr("Добавить фильтр")
+                                iconName: "add"
+                                variant: "tonal"
+                                buttonHeight: Theme.buttonHeightXS
+                                onClicked: root.addParametricBand()
+                            }
+                        }
+
                         // 3. Нижняя панель действий (Сохранить, Настроить в EasyEffects, Считать из EasyEffects, Сбросить, Все в 0 dB, Свернуть)
-                        Row {
+                        Flow {
                             width: parent.width
                             spacing: Theme.spacingS
 

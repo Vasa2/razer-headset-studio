@@ -1,0 +1,99 @@
+"""Tests for unified EQ parsing, parametric biquad evaluation, and file picker output."""
+
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(PLUGIN_ROOT, "bin"))
+
+from rhs_ctl import constants, eq, mic  # noqa: E402
+
+
+class EqParserAndMathTests(unittest.TestCase):
+    def test_biquad_eval_bell_shelf_and_mute(self):
+        bell = {"frequency": 1000.0, "gain": 6.0, "q": 2.0, "type": "Bell", "mute": False}
+        self.assertAlmostEqual(eq.eval_parametric_filter_db(bell, 1000.0), 6.0, places=2)
+        self.assertLess(abs(eq.eval_parametric_filter_db(bell, 100.0)), 0.2)
+
+        muted = dict(bell, mute=True)
+        self.assertEqual(eq.eval_parametric_filter_db(muted, 1000.0), 0.0)
+
+        low_shelf = {"frequency": 105.0, "gain": 8.0, "q": 0.70, "type": "Low-shelf", "mute": False}
+        self.assertAlmostEqual(eq.eval_parametric_filter_db(low_shelf, 20.0), 8.0, places=1)
+        self.assertAlmostEqual(eq.eval_parametric_filter_db(low_shelf, 16000.0), 0.0, places=1)
+
+        high_shelf = {"frequency": 8000.0, "gain": -5.0, "q": 0.70, "type": "High-shelf", "mute": False}
+        self.assertAlmostEqual(eq.eval_parametric_filter_db(high_shelf, 50.0), 0.0, places=1)
+        self.assertAlmostEqual(eq.eval_parametric_filter_db(high_shelf, 20000.0), -4.3, delta=0.8)
+
+    def test_parse_autoeq_parametric_preserves_preamp_and_filters(self):
+        apo = (
+            "Preamp: -8.4 dB\n"
+            "Filter 1: ON LSC Fc 105.0 Hz Gain 7.9 dB Q 0.70\n"
+            "Filter 2: ON PK Fc 1000 Hz Gain -4.5 dB Q 1.50\n"
+            "Filter 3: ON HSC Fc 10000 Hz Gain 2.0 dB Q 0.70\n"
+        )
+        sw = eq.parse_software_eq_content(apo)
+        self.assertEqual(sw["preamp"], -8.4)
+        self.assertEqual(len(sw["parametric_bands"]), 3)
+        self.assertEqual(sw["parametric_bands"][0]["type"], "Low-shelf")
+        self.assertEqual(sw["parametric_bands"][1]["type"], "Bell")
+        self.assertEqual(sw["parametric_bands"][2]["type"], "High-shelf")
+        self.assertAlmostEqual(sw["bands"][5], -4.5, delta=0.5)
+        self.assertGreater(sw["bands"][0], 6.5)
+
+        hw = eq.parse_eq_content(apo)
+        self.assertTrue(all(isinstance(x, int) and -9 <= x <= 6 for x in hw))
+
+    def test_parse_graphiceq_with_log_interpolation(self):
+        txt = "GraphicEQ: 20 -6.0; 40 0.0; 80 6.0; 16000 -2.0"
+        sw = eq.parse_software_eq_content(txt)
+        # 31 Hz lies between 20 and 40 Hz -> should interpolate smoothly below 0.0
+        self.assertLess(sw["bands"][0], 0.0)
+        self.assertGreater(sw["bands"][0], -6.0)
+        # 62 Hz lies between 40 and 80 Hz -> midpoint near +3.8 dB
+        self.assertGreater(sw["bands"][1], 2.0)
+        self.assertLess(sw["bands"][1], 5.5)
+
+    def test_parse_mic_json_and_ignore_raw_noise(self):
+        ee_json = json.dumps({
+            "input": {
+                "equalizer": {
+                    "input-gain": 0.0,
+                    "left": {
+                        f"band{i}": {"frequency": float(f), "gain": float(i - 5)}
+                        for i, f in enumerate(constants.TARGET_MIC_FREQS)
+                    },
+                }
+            }
+        })
+        bands = mic.parse_mic_eq_content(ee_json)
+        self.assertEqual(bands, [-5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
+        # Unstructured prose numbers shouldn't become garbage mic EQ curves.
+        self.assertEqual(mic.parse_mic_eq_content("some text with 1 2 3 4 5 6 7 8 9 10"), [0.0] * 10)
+
+    def test_kdialog_preserves_spaces_in_filenames(self):
+        fake_res = mock.Mock(returncode=0, stdout="/home/user/My EQ/Harman Profile.txt\n/tmp/a b.txt\n")
+        with (
+            mock.patch.dict("sys.modules", {"PySide6": None, "PySide6.QtWidgets": None}),
+            mock.patch.object(eq, "has_file_dialog_tool", return_value=True),
+            mock.patch("shutil.which", side_effect=lambda name: "/usr/bin/kdialog" if name == "kdialog" else None),
+            mock.patch("subprocess.run", return_value=fake_res),
+        ):
+            paths, tool_ok = eq.pick_files_dialog("Title", "Filter")
+
+        self.assertTrue(tool_ok)
+        self.assertEqual(paths, ["/home/user/My EQ/Harman Profile.txt", "/tmp/a b.txt"])
+
+    def test_missing_file_dialog_reports_no_tool(self):
+        with mock.patch.object(eq, "has_file_dialog_tool", return_value=False):
+            paths, tool_ok = eq.pick_files_dialog("Title", "Filter")
+        self.assertEqual(paths, [])
+        self.assertFalse(tool_ok)
+
+
+if __name__ == "__main__":
+    unittest.main()

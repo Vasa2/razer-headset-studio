@@ -463,10 +463,9 @@ Column {
                     }
 
                     StyledText {
-                        visible: root.hasChromaRgb || root.hasHaptics || root.hasGameChatMix
+                        visible: root.hasHaptics || root.hasGameChatMix
                         text: {
                             var tags = [];
-                            if (root.hasChromaRgb) tags.push(root.openrazerAvailable ? "Chroma RGB (OpenRazer)" : root.tr("Chroma RGB (нужен openrazer-daemon)"));
                             if (root.hasHaptics) tags.push(root.tr("HyperSense (аппаратный виброконтроллер)"));
                             if (root.hasGameChatMix) tags.push(root.tr("Game/Chat DAC (автоприоритет Game)"));
                             return tags.join(" • ");
@@ -505,7 +504,7 @@ Column {
                     text: root.tr("Авто (Razer)")
                     variant: root.targetAudioSink === "auto" ? "filled" : "tonal"
                     buttonHeight: Theme.buttonHeightXS
-                    onClicked: root.setAudioTarget("auto", "auto")
+                    onClicked: root.setAudioTarget("auto", root.targetAudioSource)
                 }
 
                 Repeater {
@@ -516,7 +515,41 @@ Column {
                         text: modelData.desc || modelData.name
                         variant: root.targetAudioSink === modelData.name ? "filled" : "tonal"
                         buttonHeight: Theme.buttonHeightXS
-                        onClicked: root.setAudioTarget(modelData.name, "auto")
+                        onClicked: root.setAudioTarget(modelData.name, root.targetAudioSource)
+                    }
+                }
+            }
+
+            StyledText {
+                width: parent.width
+                visible: root.audioSourcesList.length > 0
+                text: root.tr("Целевой микрофон (ручной выбор входа):")
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                width: parent.width
+                visible: root.audioSourcesList.length > 0
+                spacing: Theme.spacingXS
+
+                DButton {
+                    text: root.tr("Авто (Razer)")
+                    variant: root.targetAudioSource === "auto" ? "filled" : "tonal"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: root.setAudioTarget(root.targetAudioSink, "auto")
+                }
+
+                Repeater {
+                    model: root.audioSourcesList
+
+                    DButton {
+                        required property var modelData
+                        text: modelData.desc || modelData.name
+                        variant: root.targetAudioSource === modelData.name ? "filled" : "tonal"
+                        buttonHeight: Theme.buttonHeightXS
+                        onClicked: root.setAudioTarget(root.targetAudioSink, modelData.name)
                     }
                 }
             }
@@ -620,136 +653,6 @@ Column {
         onValueChanged: {
             if (!_hwReady) return;
             Quickshell.execDetached([root.ctlBin, "dnd", value ? "on" : "off"]);
-        }
-    }
-
-    // Section: Razer Chroma RGB (показан только для гарнитур с Chroma RGB / OpenRazer)
-    StyledText {
-        width: parent.width
-        visible: root.hasChromaRgb
-        text: root.tr("Подсветка Razer Chroma RGB")
-        font.pixelSize: Theme.fontSizeLarge
-        font.weight: Font.Medium
-        color: Theme.surfaceText
-    }
-
-    Rectangle {
-        width: parent.width
-        visible: root.hasChromaRgb
-        implicitHeight: chromaCol.implicitHeight + Theme.spacingM * 2
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.color: root.openrazerAvailable ? Theme.primary : Theme.surfaceContainerHighest
-        border.width: 1
-
-        Column {
-            id: chromaCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingS
-
-            StyledText {
-                width: parent.width
-                text: root.openrazerAvailable
-                      ? root.tr("OpenRazer подключен и готов к управлению RGB")
-                      : root.tr("Для управления RGB в реальном времени установите и запустите openrazer-daemon")
-                font.pixelSize: Theme.fontSizeSmall
-                color: root.openrazerAvailable ? Theme.primary : Theme.surfaceVariantText
-                wrapMode: Text.WordWrap
-            }
-
-            StyledText {
-                width: parent.width
-                text: root.tr("Режим эффекта")
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Font.Medium
-                color: Theme.surfaceText
-            }
-
-            Flow {
-                width: parent.width
-                spacing: Theme.spacingXS
-
-                Repeater {
-                    model: [
-                        { id: "spectrum", label: root.tr("Спектр") },
-                        { id: "wave", label: root.tr("Волна") },
-                        { id: "static", label: root.tr("Статика") },
-                        { id: "breathing", label: root.tr("Дыхание") },
-                        { id: "off", label: root.tr("Выключена") }
-                    ]
-
-                    DButton {
-                        required property var modelData
-                        text: modelData.label
-                        variant: root.chromaMode === modelData.id ? "filled" : "tonal"
-                        buttonHeight: Theme.buttonHeightXS
-                        onClicked: root.setChromaRgb(modelData.id, root.chromaColor, root.chromaBrightness)
-                    }
-                }
-            }
-
-            StyledText {
-                width: parent.width
-                visible: root.chromaMode === "static" || root.chromaMode === "breathing"
-                text: root.tr("Цвет подсветки")
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Font.Medium
-                color: Theme.surfaceText
-            }
-
-            Flow {
-                width: parent.width
-                visible: root.chromaMode === "static" || root.chromaMode === "breathing"
-                spacing: Theme.spacingS
-
-                Repeater {
-                    model: ["#00FF00", "#00E5FF", "#FF2D55", "#9D4EDD", "#FF9F0A", "#FFFFFF"]
-
-                    Rectangle {
-                        required property string modelData
-                        width: 26
-                        height: 26
-                        radius: 13
-                        color: modelData
-                        border.width: root.chromaColor.toUpperCase() === modelData ? 3 : 1
-                        border.color: root.chromaColor.toUpperCase() === modelData ? Theme.surfaceText : Theme.surfaceContainerHighest
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.setChromaRgb(root.chromaMode, modelData, root.chromaBrightness)
-                        }
-                    }
-                }
-            }
-
-            StyledText {
-                width: parent.width
-                text: root.tr("Яркость") + ": " + root.chromaBrightness + "%"
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Font.Medium
-                color: Theme.surfaceText
-            }
-
-            Flow {
-                width: parent.width
-                spacing: Theme.spacingXS
-
-                Repeater {
-                    model: [25, 50, 75, 100]
-
-                    DButton {
-                        required property int modelData
-                        text: modelData + "%"
-                        variant: root.chromaBrightness === modelData ? "filled" : "tonal"
-                        buttonHeight: Theme.buttonHeightXS
-                        onClicked: root.setChromaRgb(root.chromaMode, root.chromaColor, modelData)
-                    }
-                }
-            }
         }
     }
 

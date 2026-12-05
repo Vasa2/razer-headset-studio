@@ -50,14 +50,8 @@ PluginSettings {
     property bool hasDongleLed: true
     property bool hasSleepTimer: true
     property bool hasDnd: true
-    property bool hasChromaRgb: false
     property bool hasHaptics: false
     property bool hasGameChatMix: false
-    property bool openrazerAvailable: false
-    property bool openrazerDaemonRunning: false
-    property string chromaMode: "spectrum"
-    property string chromaColor: "#00FF00"
-    property int chromaBrightness: 100
     property int hwEqMin: -9
     property int hwEqMax: 6
     property var audioSinksList: []
@@ -80,16 +74,6 @@ PluginSettings {
         if (typeof ToastService !== "undefined") {
             ToastService.showInfo(root.tr("Команда скопирована"), cmdText, "", "content_copy");
         }
-    }
-
-    function setChromaRgb(mode, colorHex, brightness) {
-        var m = mode || root.chromaMode || "spectrum";
-        var c = colorHex || root.chromaColor || "#00FF00";
-        var b = brightness !== undefined ? Math.max(0, Math.min(100, parseInt(brightness))) : root.chromaBrightness;
-        root.chromaMode = m;
-        root.chromaColor = c;
-        root.chromaBrightness = b;
-        Quickshell.execDetached([root.ctlBin, "rgb", m, c, String(b)]);
     }
 
     function refreshDeviceAndAudioLists() {
@@ -131,7 +115,6 @@ PluginSettings {
                         root.hasDongleLed = caps.dongle_led !== false;
                         root.hasSleepTimer = caps.sleep_timer !== false;
                         root.hasDnd = caps.dnd !== false;
-                        root.hasChromaRgb = !!caps.chroma_rgb;
                         root.hasHaptics = !!caps.haptics;
                         root.hasGameChatMix = !!caps.game_chat_mix;
                         root.hwEqMin = caps.hw_eq_min !== undefined ? caps.hw_eq_min : -9;
@@ -140,16 +123,6 @@ PluginSettings {
                             root.currentEqMode = "software";
                             root.selectedEqTab = 1;
                         }
-                    }
-                    if (data.openrazer) {
-                        root.openrazerAvailable = !!data.openrazer.available;
-                        root.openrazerDaemonRunning = !!data.openrazer.daemon_running;
-                        if (data.openrazer.has_chroma) root.hasChromaRgb = true;
-                    }
-                    if (data.chroma_rgb) {
-                        if (data.chroma_rgb.mode) root.chromaMode = data.chroma_rgb.mode;
-                        if (data.chroma_rgb.color) root.chromaColor = data.chroma_rgb.color;
-                        if (data.chroma_rgb.brightness !== undefined) root.chromaBrightness = parseInt(data.chroma_rgb.brightness);
                     }
                     if (data.audio_target) {
                         if (data.audio_target.sink) root.targetAudioSink = data.audio_target.sink;
@@ -244,7 +217,7 @@ PluginSettings {
         },
         {
             "id": "FPS (Footsteps)",
-            "label": root.tr("FPS (Шаги)"),
+            "label": "FPS (Шаги)",
             "visible": true,
             "builtin": true,
             "bands": [-2, -2, -1, 0, 1, 2, 4, 5, 2, -1],
@@ -393,50 +366,50 @@ PluginSettings {
     property var defaultTraySections: [
         {
             "id": "batteryBar",
-            "label": root.tr("Полоса заряда аккумулятора"),
-            "desc": root.tr("Цветной прогресс-бар уровня батареи гарнитуры"),
+            "label": "Полоса заряда аккумулятора",
+            "desc": "Цветной прогресс-бар уровня батареи гарнитуры",
             "icon": "battery_charging_full",
             "visible": true
         },
         {
             "id": "sinkWarning",
-            "label": root.tr("Предупреждение о выводе звука"),
-            "desc": root.tr("Кнопка переключения, если звук направлен мимо гарнитуры"),
+            "label": "Предупреждение о выводе звука",
+            "desc": "Кнопка переключения, если звук направлен мимо гарнитуры",
             "icon": "volume_off",
             "visible": true
         },
         {
             "id": "volumeControl",
-            "label": root.tr("Громкость и микрофон"),
-            "desc": root.tr("Регулятор громкости звука и кнопка отключения микрофона"),
+            "label": "Громкость и микрофон",
+            "desc": "Регулятор громкости звука и кнопка отключения микрофона",
             "icon": "volume_up",
             "visible": true
         },
         {
             "id": "enhancements",
-            "label": root.tr("Улучшения звука (Synapse)"),
-            "desc": root.tr("Быстрые переключатели Bass Boost, Voice Clarity и Normalization"),
+            "label": "Улучшения звука (Synapse)",
+            "desc": "Быстрые кнопки Bass Boost, Voice Clarity и Normalization",
             "icon": "auto_fix_high",
             "visible": false
         },
         {
             "id": "sidetone",
-            "label": root.tr("Самопрослушивание (Sidetone)"),
-            "desc": root.tr("Быстрое переключение и громкость мониторинга микрофона"),
+            "label": "Самопрослушивание (Sidetone)",
+            "desc": "Быстрое переключение и громкость мониторинга микрофона",
             "icon": "hearing",
             "visible": false
         },
         {
             "id": "eqSection",
-            "label": root.tr("Аппаратный эквалайзер (DSP)"),
-            "desc": root.tr("Кнопки выбора пресетов и 10-полосный редактор частот"),
+            "label": "Аппаратный эквалайзер (DSP)",
+            "desc": "Кнопки выбора пресетов и 10-полосный редактор частот",
             "icon": "equalizer",
             "visible": true
         },
         {
             "id": "easyEffects",
-            "label": root.tr("Кнопка EasyEffects"),
-            "desc": root.tr("Кнопка быстрого запуска аудиопроцессора EasyEffects"),
+            "label": "Кнопка EasyEffects",
+            "desc": "Кнопка быстрого запуска аудиопроцессора EasyEffects",
             "icon": "tune",
             "visible": true
         }
@@ -446,7 +419,7 @@ PluginSettings {
     readonly property var defaultMicPresets: [
         {
             "id": "По умолчанию (Чистый голос)",
-            "label": root.tr("По умолчанию (Чистый голос)"),
+            "label": "По умолчанию (Чистый голос)",
             "visible": true,
             "builtin": true,
             "bands": [-6.0, -3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
@@ -454,7 +427,7 @@ PluginSettings {
         },
         {
             "id": "Усиление микрофона (Mic Boost)",
-            "label": root.tr("Усиление микрофона (Mic Boost)"),
+            "label": "Усиление микрофона (Mic Boost)",
             "visible": true,
             "builtin": true,
             "bands": [-6.0, -2.0, 2.0, 3.0, 2.0, 3.0, 4.0, 4.0, 3.0, 0.0],
@@ -462,7 +435,7 @@ PluginSettings {
         },
         {
             "id": "Вещание (Broadcast / Стрим)",
-            "label": root.tr("Вещание (Broadcast / Стрим)"),
+            "label": "Вещание (Broadcast / Стрим)",
             "visible": true,
             "builtin": true,
             "bands": [-8.0, -4.0, 3.5, 2.5, -2.0, 1.0, 3.5, 4.0, 3.0, 1.0],
@@ -470,7 +443,7 @@ PluginSettings {
         },
         {
             "id": "Конференция (Conference)",
-            "label": root.tr("Конференция (Conference)"),
+            "label": "Конференция (Conference)",
             "visible": true,
             "builtin": true,
             "bands": [-10.0, -6.0, -3.0, -1.0, 0.0, 3.0, 4.0, 4.5, 2.0, 0.0],
@@ -497,7 +470,7 @@ PluginSettings {
         if (SettingsData.pluginSettings && SettingsData.pluginSettings[root.pluginId] && SettingsData.pluginSettings[root.pluginId].micEqPreset) {
             return SettingsData.pluginSettings[root.pluginId].micEqPreset;
         }
-        return root.tr("По умолчанию (Чистый голос)");
+        return "По умолчанию (Чистый голос)";
     }
     readonly property var micFreqLabels: ["32 Hz", "64 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]
 
@@ -624,7 +597,7 @@ PluginSettings {
         root.saveSetting("hardwareEqPreset", presetId);
         Quickshell.execDetached([root.ctlBin, "eq", presetId]);
         if (typeof ToastService !== "undefined") {
-            ToastService.showInfo(root.tr("Эквалайзер (DSP)"), root.tr("Активирован пресет «{name}»", { name: presetId }), "", "tune");
+            ToastService.showInfo(root.tr("Эквалайзер (DSP)"), root.tr("Активирован пресет «{name}»", { name: root.tr(presetId) }), "", "tune");
         }
     }
 
@@ -1130,6 +1103,8 @@ PluginSettings {
                             root.savePresetConfig(copy);
                             var names = res.imported.map(function(x) { return x.name; }).join(", ");
                             ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Импортирован пресет: {name}", { name: names }), "", "file_download_done");
+                        } else if (res.error_code === "no_file_dialog_tool" && typeof ToastService !== "undefined") {
+                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                         }
                     }
                 } catch (e) {
@@ -1191,6 +1166,8 @@ PluginSettings {
                             root.saveSoftwarePresetConfig(copy);
                             var names = res.imported.map(function(x) { return x.name; }).join(", ");
                             ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Импортирован пресет: {name}", { name: names }), "", "file_download_done");
+                        } else if (res.error_code === "no_file_dialog_tool" && typeof ToastService !== "undefined") {
+                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                         }
                     }
                 } catch (e) {
@@ -1272,10 +1249,13 @@ PluginSettings {
                             root.softwareCanvasRepaintRequested();
 
                             if (typeof ToastService !== "undefined") {
-                                ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Считано, сохранено и применено: «{name}» ({filters} фильтров, Pre-Amp: {preamp} dB)", { name: res.preset, filters: (res.num_filters || 10), preamp: res.preamp }), "", "check_circle");
+                                ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Считано, сохранено и применено: «{name}» ({filters} фильтров, Pre-Amp: {preamp} dB)", { name: root.tr(res.preset), filters: (res.num_filters || 10), preamp: res.preamp }), "", "check_circle");
                             }
-                        } else if (res.error && typeof ToastService !== "undefined") {
-                            ToastService.showError(root.tr("Ошибка"), res.error);
+                        } else if ((res.error_code || res.error) && typeof ToastService !== "undefined") {
+                            var errText = res.error_code === "ee_output_eq_not_found"
+                                ? root.tr("В EasyEffects не найден эквалайзер вывода")
+                                : (res.error || "");
+                            ToastService.showError(root.tr("Ошибка"), errText);
                         }
                     }
                 } catch (err) {
@@ -1355,10 +1335,13 @@ PluginSettings {
                             root.micCanvasRepaintRequested();
 
                             if (typeof ToastService !== "undefined") {
-                                ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Считано, сохранено и применено: «{name}» ({filters} полос)", { name: res.preset, filters: (res.num_filters || 10) }), "", "check_circle");
+                                ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Считано, сохранено и применено: «{name}» ({filters} полос)", { name: root.tr(res.preset), filters: (res.num_filters || 10) }), "", "check_circle");
                             }
-                        } else if (res.error && typeof ToastService !== "undefined") {
-                            ToastService.showError(root.tr("Ошибка"), res.error);
+                        } else if ((res.error_code || res.error) && typeof ToastService !== "undefined") {
+                            var micErr = res.error_code === "ee_mic_eq_not_found"
+                                ? root.tr("В EasyEffects не найден эквалайзер микрофона")
+                                : (res.error || "");
+                            ToastService.showError(root.tr("Ошибка"), micErr);
                         }
                     }
                 } catch (err) {
@@ -1443,6 +1426,8 @@ PluginSettings {
                             if (typeof ToastService !== "undefined") {
                                 ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Импортирован профиль: {name}", { name: names }), "", "file_download_done");
                             }
+                        } else if (res.error_code === "no_file_dialog_tool" && typeof ToastService !== "undefined") {
+                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                         }
                     }
                 } catch (e) {
@@ -1475,7 +1460,7 @@ PluginSettings {
         if (canonicalId === "music") return "Music";
         if (canonicalId === "game") return "Game";
         if (canonicalId === "movie") return "Movie";
-        if (canonicalId === "FPS (Footsteps)") return root.tr("FPS (Шаги)");
+        if (canonicalId === "FPS (Footsteps)") return "FPS (Шаги)";
         return canonicalId;
     }
 
@@ -1691,7 +1676,7 @@ PluginSettings {
 
         var bandsArg = item.bands.join(" ");
         Quickshell.execDetached([root.ctlBin, "eq-save", item.id, bandsArg]);
-        ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сохранен в гарнитуру", { name: (item.label || item.id) }), "", "tune");
+        ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сохранен в гарнитуру", { name: root.tr(item.label || item.id) }), "", "tune");
     }
 
     function resetEditedPreset() {
@@ -1708,11 +1693,11 @@ PluginSettings {
 
         if (item.builtin) {
             Quickshell.execDetached([root.ctlBin, "eq-reset", item.id]);
-            ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сброшен к заводским", { name: (item.label || item.id) }), "", "restore");
+            ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сброшен к заводским", { name: root.tr(item.label || item.id) }), "", "restore");
         } else {
             var bandsArg = def.join(" ");
             Quickshell.execDetached([root.ctlBin, "eq-save", item.id, bandsArg]);
-            ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сброшен к 0 dB", { name: (item.label || item.id) }), "", "restore");
+            ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Пресет «{name}» сброшен к 0 dB", { name: root.tr(item.label || item.id) }), "", "restore");
         }
     }
 
@@ -2071,7 +2056,7 @@ PluginSettings {
         root.saveSetting("softwareEqPreset", presetId);
         Quickshell.execDetached([root.ctlBin, "software-eq", presetId]);
         if (typeof ToastService !== "undefined") {
-            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Активирован пресет «{name}»", { name: presetId }), "", "tune");
+            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Активирован пресет «{name}»", { name: root.tr(presetId) }), "", "tune");
         }
     }
 
@@ -2098,28 +2083,41 @@ PluginSettings {
             for (var k = 0; k < pBands.length; k++) {
                 var pb = pBands[k];
                 if (pb.mute) continue;
-                var f0 = Number(pb.frequency || 1000.0);
+                var f0 = Math.max(1.0, Number(pb.frequency || 1000.0));
                 var g = Number(pb.gain || 0.0);
                 var q = Math.max(0.1, Number(pb.q || 1.41));
                 var t = pb.type || "Bell";
                 if (g === 0.0 && t !== "Low-pass" && t !== "High-pass" && t !== "Notch") continue;
 
+                var r = f / f0;
                 if (t === "Bell") {
-                    var w = (f / f0) - (f0 / f);
-                    tot += g / (1.0 + q * q * w * w);
+                    var a = Math.pow(10.0, g / 40.0);
+                    var w = r - (1.0 / r);
+                    var num = w * w + Math.pow(a / q, 2);
+                    var den = w * w + Math.pow(1.0 / (a * q), 2);
+                    tot += 10.0 * Math.log(Math.max(1e-12, num / den)) / Math.LN10;
                 } else if (t === "Low-shelf") {
-                    var r_ls = Math.pow(f / f0, 2.0 * Math.max(0.4, q));
-                    tot += g / (1.0 + r_ls);
+                    var aLs = Math.pow(10.0, g / 40.0);
+                    var midLs = Math.pow(r * Math.sqrt(aLs) / q, 2);
+                    var numLs = Math.pow(aLs - r * r, 2) + midLs;
+                    var denLs = Math.pow(1.0 - aLs * r * r, 2) + midLs;
+                    tot += 10.0 * Math.log(Math.max(1e-12, (aLs * aLs) * numLs / denLs)) / Math.LN10;
                 } else if (t === "High-shelf") {
-                    var r_hs = Math.pow(f0 / f, 2.0 * Math.max(0.4, q));
-                    tot += g / (1.0 + r_hs);
+                    var aHs = Math.pow(10.0, g / 40.0);
+                    var invR = 1.0 / r;
+                    var midHs = Math.pow(invR * Math.sqrt(aHs) / q, 2);
+                    var numHs = Math.pow(aHs - invR * invR, 2) + midHs;
+                    var denHs = Math.pow(1.0 - aHs * invR * invR, 2) + midHs;
+                    tot += 10.0 * Math.log(Math.max(1e-12, (aHs * aHs) * numHs / denHs)) / Math.LN10;
                 } else if (t === "Low-pass") {
-                    if (f > f0) tot -= 24.0 * (Math.log(f / f0) / Math.LN2);
+                    tot += -10.0 * Math.log(1.0 + Math.pow(r, 4)) / Math.LN10;
                 } else if (t === "High-pass") {
-                    if (f < f0) tot -= 24.0 * (Math.log(f0 / f) / Math.LN2);
+                    tot += -10.0 * Math.log(1.0 + Math.pow(1.0 / r, 4)) / Math.LN10;
                 } else if (t === "Notch") {
-                    var w_no = Math.abs((f / f0) - (f0 / f));
-                    if (w_no < 0.2 / q) tot -= 30.0;
+                    var wNo = r - (1.0 / r);
+                    var numNo = wNo * wNo;
+                    var denNo = numNo + Math.pow(1.0 / q, 2);
+                    tot += 10.0 * Math.log(Math.max(1e-4, numNo / denNo)) / Math.LN10;
                 }
             }
             newBands.push(Math.round(Math.max(-15.0, Math.min(15.0, tot)) * 10) / 10.0);
@@ -2300,14 +2298,46 @@ PluginSettings {
         }
     }
 
+    function _synthGraphicParametric(bands) {
+        var stdFreqs = [31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+        var synth = [];
+        for (var i = 0; i < 10; i++) {
+            synth.push({
+                "frequency": stdFreqs[i],
+                "gain": (bands && bands[i] !== undefined) ? bands[i] : 0.0,
+                "q": 1.41,
+                "type": (i === 0) ? "Low-shelf" : (i === 9 ? "High-shelf" : "Bell"),
+                "mode": "RLC (BT)",
+                "slope": "x1",
+                "mute": false,
+                "solo": false
+            });
+        }
+        return synth;
+    }
+
+    function _isStandard10BandParametric() {
+        var stdFreqs = [31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+        if (!editingSoftwareParametricBands || editingSoftwareParametricBands.length !== 10)
+            return false;
+        for (var i = 0; i < 10; i++) {
+            if (Math.abs(Number(editingSoftwareParametricBands[i].frequency || 0) - stdFreqs[i]) > 2.0)
+                return false;
+        }
+        return true;
+    }
+
     function setSoftwareBandValue(bandIdx, dbVal) {
         var copy = editingSoftwareBands.slice();
         copy[bandIdx] = Math.round(Math.max(-15.0, Math.min(15.0, Number(dbVal))) * 2) / 2.0;
         editingSoftwareBands = copy;
-        if (editingSoftwareParametricBands && editingSoftwareParametricBands.length === 10) {
+        if (_isStandard10BandParametric()) {
             var pCopy = JSON.parse(JSON.stringify(editingSoftwareParametricBands));
             pCopy[bandIdx].gain = copy[bandIdx];
             editingSoftwareParametricBands = pCopy;
+        } else {
+            // Graphic slider edit switches filter set to aligned 10-band IIR so saved EasyEffects output matches sliders.
+            editingSoftwareParametricBands = _synthGraphicParametric(copy);
         }
     }
 
@@ -2327,7 +2357,7 @@ PluginSettings {
             "parametric_bands": item.parametricBands
         };
         Quickshell.execDetached([root.ctlBin, "software-eq-save", item.id, JSON.stringify(payload)]);
-        ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сохранен в EasyEffects", { name: (item.label || item.id) }), "", "tune");
+        ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сохранен в EasyEffects", { name: root.tr(item.label || item.id) }), "", "tune");
     }
 
     function resetEditedSoftwarePreset() {
@@ -2351,7 +2381,7 @@ PluginSettings {
 
         if (item.builtin) {
             Quickshell.execDetached([root.ctlBin, "software-eq-reset", item.id]);
-            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сброшен к заводским", { name: (item.label || item.id) }), "", "restore");
+            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сброшен к заводским", { name: root.tr(item.label || item.id) }), "", "restore");
         } else {
             var payload = {
                 "bands": defBands,
@@ -2359,7 +2389,7 @@ PluginSettings {
                 "parametric_bands": defParam
             };
             Quickshell.execDetached([root.ctlBin, "software-eq-save", item.id, JSON.stringify(payload)]);
-            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сброшен в 0 dB", { name: (item.label || item.id) }), "", "restore");
+            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Пресет «{name}» сброшен в 0 dB", { name: root.tr(item.label || item.id) }), "", "restore");
         }
     }
 
@@ -2560,10 +2590,13 @@ PluginSettings {
     function loadActiveMicPreset() {
         var p = (SettingsData.pluginSettings && SettingsData.pluginSettings[root.pluginId] && SettingsData.pluginSettings[root.pluginId].micEqPreset)
             ? SettingsData.pluginSettings[root.pluginId].micEqPreset
-            : root.loadValue("micEqPreset", root.tr("По умолчанию (Чистый голос)"));
+            : root.loadValue("micEqPreset", "По умолчанию (Чистый голос)");
         var can = getCanonicalBuiltinMicId(p) || p;
         if (can && currentActiveMicPreset !== can) {
             currentActiveMicPreset = can;
+        }
+        if (p && can && p !== can) {
+            root.saveSetting("micEqPreset", can);
         }
     }
 
@@ -2580,7 +2613,7 @@ PluginSettings {
         }
         Quickshell.execDetached([root.ctlBin, "mic-eq", can]);
         if (typeof ToastService !== "undefined") {
-            ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Активирован профиль «{name}»", { name: can }), "", "mic");
+            ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Активирован профиль «{name}»", { name: root.tr(can) }), "", "mic");
         }
     }
 
@@ -2656,7 +2689,7 @@ PluginSettings {
         }
         Quickshell.execDetached([root.ctlBin, "mic-eq-reset", item.id]);
         if (typeof ToastService !== "undefined") {
-            ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Профиль «{name}» сброшен", { name: (item.label || item.id) }), "", "restore");
+            ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Профиль «{name}» сброшен", { name: root.tr(item.label || item.id) }), "", "restore");
         }
     }
 
@@ -2711,28 +2744,9 @@ PluginSettings {
         if (editingMicIndex >= 0 && editingMicIndex < currentMicPresetConfig.length) {
             var item = currentMicPresetConfig[editingMicIndex];
             if (typeof ToastService !== "undefined") {
-                ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Профиль «{name}» сохранен", { name: (item.label || item.id) }), "", "tune");
+                ToastService.showInfo(root.tr("Эквалайзер микрофона"), root.tr("Профиль «{name}» сохранен", { name: root.tr(item.label || item.id) }), "", "tune");
             }
         }
-    }
-
-    function updateMicPresetBand(presetIdx, bandIdx, val) {
-        if (presetIdx < 0 || presetIdx >= currentMicPresetConfig.length) return;
-        var copy = currentMicPresetConfig.slice();
-        var item = Object.assign({}, copy[presetIdx]);
-        var b = item.bands ? item.bands.slice() : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        b[bandIdx] = Math.round(val * 10) / 10;
-        item.bands = b;
-        copy[presetIdx] = item;
-        currentMicPresetConfig = copy;
-        editingMicBands = b.slice();
-
-        var cmd = [root.ctlBin, "mic-eq-save", item.id];
-        for (var i = 0; i < 10; i++) {
-            cmd.push(String(b[i]));
-        }
-        Quickshell.execDetached(cmd);
-        saveMicPresetConfig(copy);
     }
 
     function openMicPresetEditor(idx) {

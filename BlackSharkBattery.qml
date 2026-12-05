@@ -56,13 +56,14 @@ PluginComponent {
         return null;
     }
 
+    signal eqCanvasRepaintRequested()
+
     // Active device identity & capabilities (populated by blackshark-ctl status --json)
     property string deviceSeries: "blackshark"
     property string deviceName: "Razer BlackShark"
     property string deviceTransport: ""
     property bool hasBattery: true
     property bool hasHwEq: true
-    property bool hasChromaRgb: false
     property int hwEqMin: -9
     property int hwEqMax: 6
     property bool devicePresentNoBattery: false
@@ -174,7 +175,7 @@ PluginComponent {
     }
 
     property var defaultSoftwarePresetConfig: [
-        { "id": "AutoEQ (Harman Studio)", "label": "AutoEQ (Harman Studio)", "visible": true, "builtin": true, "bands": [5.5, 5.0, -3.5, 1.5, 3.5, 0.0, -4.5, 2.0, -2.5, 5.5], "defaultBands": [5.5, 5.0, -3.5, 1.5, 3.5, 0.0, -4.5, 2.0, -2.5, 5.5] },
+        { "id": "AutoEQ (Harman Studio)", "label": "AutoEQ (Harman Studio)", "visible": true, "builtin": true, "bands": [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], "defaultBands": [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8] },
         { "id": "Flat (0 dB)", "label": "Flat (0 dB)", "visible": true, "builtin": true, "bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "defaultBands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
         { "id": "Acoustic & Vocal", "label": "Acoustic & Vocal", "visible": true, "builtin": true, "bands": [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], "defaultBands": [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0] },
         { "id": "Bass Heavy (Electronic)", "label": "Bass Heavy (Electronic)", "visible": true, "builtin": true, "bands": [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], "defaultBands": [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0] },
@@ -201,56 +202,56 @@ PluginComponent {
         return res;
     }
 
-    property var currentSoftwareBands: [5.5, 5.0, -3.5, 1.5, 3.5, 0.0, -4.5, 2.0, -2.5, 5.5]
+    property var currentSoftwareBands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8]
 
     // --- МОДУЛЬНЫЙ КОНСТРУКТОР СЕКЦИЙ МЕНЮ ТРЕЯ ---
     property var defaultTraySections: [
         {
             "id": "batteryBar",
-            "label": root.tr("Полоса заряда аккумулятора"),
-            "desc": root.tr("Цветной прогресс-бар уровня батареи гарнитуры"),
+            "label": "Полоса заряда аккумулятора",
+            "desc": "Цветной прогресс-бар уровня батареи гарнитуры",
             "icon": "battery_charging_full",
             "visible": true
         },
         {
             "id": "sinkWarning",
-            "label": root.tr("Предупреждение о выводе звука"),
-            "desc": root.tr("Кнопка переключения, если звук направлен мимо гарнитуры"),
+            "label": "Предупреждение о выводе звука",
+            "desc": "Кнопка переключения, если звук направлен мимо гарнитуры",
             "icon": "volume_off",
             "visible": true
         },
         {
             "id": "volumeControl",
-            "label": root.tr("Громкость и микрофон"),
-            "desc": root.tr("Регулятор громкости звука и кнопка отключения микрофона"),
+            "label": "Громкость и микрофон",
+            "desc": "Регулятор громкости звука и кнопка отключения микрофона",
             "icon": "volume_up",
             "visible": true
         },
         {
             "id": "enhancements",
-            "label": root.tr("Улучшения звука (Synapse)"),
-            "desc": root.tr("Быстрые кнопки Bass Boost, Voice Clarity и Normalization"),
+            "label": "Улучшения звука (Synapse)",
+            "desc": "Быстрые кнопки Bass Boost, Voice Clarity и Normalization",
             "icon": "auto_fix_high",
             "visible": false
         },
         {
             "id": "sidetone",
-            "label": root.tr("Самопрослушивание (Sidetone)"),
-            "desc": root.tr("Быстрое переключение и громкость мониторинга микрофона"),
+            "label": "Самопрослушивание (Sidetone)",
+            "desc": "Быстрое переключение и громкость мониторинга микрофона",
             "icon": "hearing",
             "visible": false
         },
         {
             "id": "eqSection",
-            "label": root.tr("Аппаратный эквалайзер (DSP)"),
-            "desc": root.tr("Кнопки выбора пресетов и 10-полосный редактор частот"),
+            "label": "Аппаратный эквалайзер (DSP)",
+            "desc": "Кнопки выбора пресетов и 10-полосный редактор частот",
             "icon": "equalizer",
             "visible": true
         },
         {
             "id": "easyEffects",
-            "label": root.tr("Кнопка EasyEffects"),
-            "desc": root.tr("Кнопка быстрого запуска аудиопроцессора EasyEffects"),
+            "label": "Кнопка EasyEffects",
+            "desc": "Кнопка быстрого запуска аудиопроцессора EasyEffects",
             "icon": "tune",
             "visible": true
         }
@@ -556,7 +557,7 @@ PluginComponent {
             var arr = root.currentBands.slice();
             arr[idx] = clamped;
             root.currentBands = arr;
-            try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+            root.eqCanvasRepaintRequested();
             if (root.livePreview) {
                 livePreviewDebounceTimer.restart();
             }
@@ -585,7 +586,7 @@ PluginComponent {
                 if (item.bands && item.bands.length === 10) {
                     if (JSON.stringify(root.currentSoftwareBands) !== JSON.stringify(item.bands)) {
                         root.currentSoftwareBands = item.bands.slice();
-                        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+                        root.eqCanvasRepaintRequested();
                     }
                 }
                 break;
@@ -604,7 +605,7 @@ PluginComponent {
         } else {
             ToastService.showInfo(root.tr("Аппаратный EQ"), root.tr("Активирован DSP гарнитуры (0 мс) • EasyEffects EQ: Обход"), "", "headphones");
         }
-        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+        root.eqCanvasRepaintRequested();
     }
 
     function selectSoftwarePreset(name, shouldSave) {
@@ -613,7 +614,7 @@ PluginComponent {
         Quickshell.execDetached([root.ctlBin, "software-eq", name]);
         if (shouldSave) {
             root.saveSetting("softwareEqPreset", name);
-            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Активирован пресет: {name}", { name: name }), "", "tune");
+            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Активирован пресет: {name}", { name: root.tr(name) }), "", "tune");
         }
 
         var foundBands = null;
@@ -630,7 +631,7 @@ PluginComponent {
 
         if (foundBands) {
             root.currentSoftwareBands = foundBands.slice();
-            try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+            root.eqCanvasRepaintRequested();
         }
     }
 
@@ -674,7 +675,7 @@ PluginComponent {
             PluginService.savePluginData("blacksharkBattery", "softwarePresetConfig", cfg);
             PluginService.savePluginData("blacksharkBattery", "softwareEqPreset", targetName);
         }
-        ToastService.showInfo(root.tr("Студийный EQ сохранен"), root.tr("Пресет «{name}» сохранен в EasyEffects", { name: targetName }), "", "check");
+        ToastService.showInfo(root.tr("Студийный EQ сохранен"), root.tr("Пресет «{name}» сохранен в EasyEffects", { name: root.tr(targetName) }), "", "check");
     }
 
     function resetSoftwareBandsToPresetDefault() {
@@ -697,20 +698,20 @@ PluginComponent {
             var cmd = [root.ctlBin, "software-eq-custom"].concat(def.map(String));
             Quickshell.execDetached(cmd);
         }
-        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+        root.eqCanvasRepaintRequested();
         ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Сброшено к исходным значениям пресета"), "", "restore");
     }
 
     function setSoftwareBand(index, db) {
         if (index < 0 || index >= 10) return;
-        var clamped = Math.round(Math.max(-12.0, Math.min(12.0, Number(db))) * 2) / 2.0;
+        var clamped = Math.round(Math.max(-15.0, Math.min(15.0, Number(db))) * 2) / 2.0;
         var newBands = root.currentSoftwareBands.slice();
         newBands[index] = clamped;
         root.currentSoftwareBands = newBands;
         if (root.livePreview && root.eqMode === "software") {
             softwareLivePreviewDebounceTimer.restart();
         }
-        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+        root.eqCanvasRepaintRequested();
     }
 
     function isPresetActiveInTray(id, label) {
@@ -759,7 +760,7 @@ PluginComponent {
                 if (item.bands && item.bands.length === 10) {
                     if (JSON.stringify(root.currentBands) !== JSON.stringify(item.bands)) {
                         root.currentBands = item.bands.slice();
-                        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+                        root.eqCanvasRepaintRequested();
                     }
                 }
                 break;
@@ -773,7 +774,7 @@ PluginComponent {
         Quickshell.execDetached([root.ctlBin, "eq", name]);
         if (shouldSave) {
             root.saveSetting("hardwareEqPreset", name);
-            ToastService.showInfo(root.tr("Эквалайзер (DSP)"), root.tr("Активирован пресет: {name}", { name: name }), "", "tune");
+            ToastService.showInfo(root.tr("Эквалайзер (DSP)"), root.tr("Активирован пресет: {name}", { name: root.tr(name) }), "", "tune");
         }
 
         var foundBands = null;
@@ -790,10 +791,10 @@ PluginComponent {
 
         if (foundBands) {
             root.currentBands = foundBands.slice();
-            try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+            root.eqCanvasRepaintRequested();
         } else if (nameLower === "flat" || nameLower === "flat (0 db)") {
             root.currentBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-            try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+            root.eqCanvasRepaintRequested();
         } else {
             fetchProfilesProc.running = true;
         }
@@ -839,7 +840,7 @@ PluginComponent {
             PluginService.savePluginData("blacksharkBattery", "presetConfig", cfg);
             PluginService.savePluginData("blacksharkBattery", "hardwareEqPreset", targetName);
         }
-        ToastService.showInfo(root.tr("Эквалайзер сохранен"), root.tr("Пресет «{name}» сохранен в памяти гарнитуры", { name: targetName }), "", "check");
+        ToastService.showInfo(root.tr("Эквалайзер сохранен"), root.tr("Пресет «{name}» сохранен в памяти гарнитуры", { name: root.tr(targetName) }), "", "check");
     }
 
     function resetBandsToPresetDefault() {
@@ -862,7 +863,7 @@ PluginComponent {
             var cmd = [root.ctlBin, "eq-custom"].concat(def.map(String));
             Quickshell.execDetached(cmd);
         }
-        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+        root.eqCanvasRepaintRequested();
         ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Сброшено к исходным значениям пресета"), "", "restore");
     }
 
@@ -914,6 +915,8 @@ PluginComponent {
                         if (res.success && res.imported && res.imported.length > 0) {
                             ToastService.showInfo(root.tr("Аппаратный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
                             refreshStatusProc.running = true;
+                        } else if (res.error_code === "no_file_dialog_tool") {
+                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                         }
                     }
                 } catch (e) {}
@@ -963,6 +966,8 @@ PluginComponent {
                             root.selectSoftwarePreset(lastName);
                             ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
                             refreshStatusProc.running = true;
+                        } else if (res.error_code === "no_file_dialog_tool") {
+                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                         }
                     }
                 } catch (e) {}
@@ -979,7 +984,7 @@ PluginComponent {
                     const profiles = JSON.parse(text || "{}");
                     if (profiles[root.activePreset]) {
                         root.currentBands = profiles[root.activePreset].slice();
-                        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+                        root.eqCanvasRepaintRequested();
                     }
                 } catch (e) {}
             }
@@ -1018,11 +1023,61 @@ PluginComponent {
                     root.saveSetting("hardwareEqPreset", em.hardware_preset);
                     root.syncCurrentBandsFromPresetConfig();
                 }
-                try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+                root.eqCanvasRepaintRequested();
             } catch(e) {}
         }
     }
     Timer { id: eqModeReloadTimer; interval: 100; repeat: false; onTriggered: eqModeWatcher.reload() }
+
+    FileView {
+        id: eqProfilesWatcher
+        path: root.configDir + "/eq_profiles.json"
+        watchChanges: true
+        onFileChanged: eqProfilesReloadTimer.restart()
+        onLoaded: {
+            try {
+                var profiles = JSON.parse(eqProfilesWatcher.text() || "{}");
+                var cfg = root.activePresetConfig.slice();
+                var changed = false;
+                for (var name in profiles) {
+                    if (!profiles.hasOwnProperty(name)) continue;
+                    var trimmed = (name || "").trim();
+                    var entry = profiles[name];
+                    if (!trimmed || !Array.isArray(entry) || entry.length !== 10) continue;
+                    var found = false;
+                    for (var i = 0; i < cfg.length; i++) {
+                        if (String(cfg[i].id || "").toLowerCase() === trimmed.toLowerCase()) {
+                            found = true;
+                            if (JSON.stringify(cfg[i].bands) !== JSON.stringify(entry)) {
+                                cfg[i] = Object.assign({}, cfg[i], {
+                                    "bands": entry.slice(),
+                                    "defaultBands": entry.slice()
+                                });
+                                changed = true;
+                            }
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        cfg.push({
+                            "id": trimmed,
+                            "label": trimmed,
+                            "visible": true,
+                            "builtin": false,
+                            "bands": entry.slice(),
+                            "defaultBands": entry.slice()
+                        });
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    root.saveSetting("presetConfig", cfg);
+                }
+                root.syncCurrentBandsFromPresetConfig();
+            } catch(e) {}
+        }
+    }
+    Timer { id: eqProfilesReloadTimer; interval: 100; repeat: false; onTriggered: eqProfilesWatcher.reload() }
 
     FileView {
         id: softwareProfilesWatcher
@@ -1242,7 +1297,6 @@ PluginComponent {
                         const caps = data.device.capabilities || {};
                         root.hasBattery = caps.battery !== false;
                         root.hasHwEq = caps.hw_eq !== false;
-                        root.hasChromaRgb = !!caps.chroma_rgb;
                         root.hwEqMin = caps.hw_eq_min !== undefined ? caps.hw_eq_min : -9;
                         root.hwEqMax = caps.hw_eq_max !== undefined ? caps.hw_eq_max : 6;
                         if (!root.hasBattery) {
@@ -1255,6 +1309,8 @@ PluginComponent {
                         root.targetAudioSink = data.audio_target.sink;
                     if (headsetDev === null && data.battery !== undefined && data.battery !== null) {
                         root.fallbackLevel = data.connected ? Number(data.battery) : -1;
+                    } else if (headsetDev === null && (!data.connected || data.battery === undefined || data.battery === null)) {
+                        root.fallbackLevel = -1;
                     }
                     if (data.charging !== undefined)
                         root.fallbackCharging = data.charging;
@@ -1266,7 +1322,7 @@ PluginComponent {
                         root.currentSoftwareBands = data.software_eq_bands.slice();
                     if (data.eq_bands && data.eq_bands.length === 10) {
                         root.currentBands = data.eq_bands.slice();
-                        try { if (typeof eqCurveCanvas !== "undefined" && eqCurveCanvas) eqCurveCanvas.requestPaint(); } catch(_) {}
+                        root.eqCanvasRepaintRequested();
                     }
                 } catch (e) {}
             }
@@ -1380,45 +1436,13 @@ PluginComponent {
 
     Timer {
         id: fallbackWatchdog
-        interval: 15000
+        interval: root.interactionActive ? 15000 : 45000
         running: headsetDev === null
         repeat: true
         triggeredOnStart: false
         onTriggered: {
             if (headsetDev === null) {
-                readBatteryProc.running = true;
                 refreshStatusProc.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: readBatteryProc
-        running: false
-        command: [
-            "sh", "-c",
-            "p=$(ls -d /sys/class/power_supply/*blackshark* /sys/class/power_supply/*kraken* 2>/dev/null | head -n 1); " +
-            "if [ -n \"$p\" ] && [ -d \"$p\" ]; then " +
-            "  cat \"$p/capacity\" 2>/dev/null || echo -1; " +
-            "  cat \"$p/status\" 2>/dev/null || echo Disconnected; " +
-            "else " +
-            "  echo -1; echo Disconnected; " +
-            "fi"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const lines = (text || "").trim().split("\n");
-                if (lines.length >= 2) {
-                    const cap = parseInt(lines[0]);
-                    const st = lines[1].trim();
-                    if (!isNaN(cap) && cap >= 0) {
-                        root.fallbackLevel = cap;
-                        root.fallbackCharging = (st === "Charging");
-                    } else {
-                        root.fallbackLevel = -1;
-                        root.fallbackCharging = false;
-                    }
-                }
             }
         }
     }
@@ -1445,7 +1469,7 @@ PluginComponent {
                     visible: root.showBatteryPercentInTray
                     text: {
                         if (!root.isConnected || !root.hasBattery || root.batteryLevel < 0)
-                            return root.deviceSeries === "kraken" ? "Kraken" : "BlackShark";
+                            return "RHS";
                         return root.batteryLevel + "%";
                     }
                     font.pixelSize: root.textSize
@@ -1942,7 +1966,7 @@ PluginComponent {
                         }
 
                         StyledText {
-                            text: (root.eqMode === "hardware") ? ("(" + root.activePreset + ")") : ("(" + root.activeSoftwarePreset + ")")
+                            text: (root.eqMode === "hardware") ? ("(" + root.tr(root.activePreset) + ")") : ("(" + root.tr(root.activeSoftwarePreset) + ")")
                             font.pixelSize: Theme.fontSizeSmall - 1
                             color: Theme.primary
                             anchors.verticalCenter: parent.verticalCenter
@@ -2126,206 +2150,37 @@ PluginComponent {
                         }
                     }
 
-                    Item {
-                        id: slidersBox
+                    Loader {
+                        id: eqCurveLoader
                         width: parent.width
                         height: 120
-                        implicitHeight: 120
+                        active: root.isEqExpanded
+                        source: Qt.resolvedUrl("EqCurveEditor.qml")
 
                         readonly property bool isHw: (root.hasHwEq && root.eqMode === "hardware")
-                        readonly property real minDb: isHw ? root.hwEqMin : -12.0
-                        readonly property real maxDb: isHw ? root.hwEqMax : 12.0
-                        readonly property real rangeDb: maxDb - minDb
-                        readonly property real trackHeight: 74
-                        readonly property real topY: 18
-                        readonly property real zeroY: topY + trackHeight * (maxDb / rangeDb)
 
-                        Rectangle {
-                            y: slidersBox.zeroY
-                            width: parent.width
-                            height: 1
-                            color: Theme.surfaceTextAlpha
-                            opacity: 0.3
-                        }
+                        Binding { target: eqCurveLoader.item; property: "showBackground"; value: false; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "topY"; value: 18; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "trackHeight"; value: 74; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "repaintEnabled"; value: root.isEqExpanded; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "minDb"; value: eqCurveLoader.isHw ? root.hwEqMin : -15.0; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "maxDb"; value: eqCurveLoader.isHw ? root.hwEqMax : 15.0; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "integerMode"; value: eqCurveLoader.isHw; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "bands"; value: eqCurveLoader.isHw ? root.currentBands : root.currentSoftwareBands; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "freqLabels"; value: root.bandFreqs; when: eqCurveLoader.status === Loader.Ready }
 
-                        StyledText {
-                            x: 4
-                            y: slidersBox.zeroY - 10
-                            text: "0"
-                            font.pixelSize: Theme.fontSizeXSmall - 1
-                            color: Theme.surfaceTextAlpha
-                            opacity: 0.5
-                        }
-
-                        Canvas {
-                            id: eqCurveCanvas
-                            anchors.fill: parent
-                            renderStrategy: Canvas.Threaded
-
-                            Connections {
-                                target: root
-                                function onCurrentBandsChanged() {
-                                    eqCurveCanvas.requestPaint();
-                                }
-                                function onCurrentSoftwareBandsChanged() {
-                                    eqCurveCanvas.requestPaint();
-                                }
-                                function onEqModeChanged() {
-                                    eqCurveCanvas.requestPaint();
-                                }
-                                function onIsEqExpandedChanged() {
-                                    if (root.isEqExpanded) eqCurveCanvas.requestPaint();
-                                }
-                            }
-
-                            onPaint: {
-                                if (!root.isEqExpanded || width <= 0 || height <= 0) return;
-                                var ctx = getContext("2d");
-                                ctx.reset();
-
-                                var trackH = slidersBox.trackHeight;
-                                var tY = slidersBox.topY;
-                                var maxD = slidersBox.maxDb;
-                                var rng = slidersBox.rangeDb;
-                                var zY = slidersBox.zeroY;
-                                var colW = width / 10;
-                                var isHardware = slidersBox.isHw;
-
-                                var pts = [];
-                                for (var i = 0; i < 10; i++) {
-                                    var db = isHardware ? (root.currentBands[i] || 0) : (root.currentSoftwareBands[i] || 0);
-                                    var px = (i + 0.5) * colW;
-                                    var py = tY + trackH * ((maxD - db) / rng);
-                                    pts.push({ x: px, y: py });
-                                }
-
-                                ctx.beginPath();
-                                ctx.moveTo(pts[0].x, pts[0].y);
-
-                                for (var i = 0; i < pts.length - 1; i++) {
-                                    var p0 = (i > 0) ? pts[i - 1] : pts[0];
-                                    var p1 = pts[i];
-                                    var p2 = pts[i + 1];
-                                    var p3 = (i < pts.length - 2) ? pts[i + 2] : p2;
-
-                                    var cp1x = p1.x + (p2.x - p0.x) / 6;
-                                    var cp1y = p1.y + (p2.y - p0.y) / 6;
-                                    var cp2x = p2.x - (p3.x - p1.x) / 6;
-                                    var cp2y = p2.y - (p3.y - p1.y) / 6;
-
-                                    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-                                }
-
-                                ctx.strokeStyle = Theme.primary;
-                                ctx.lineWidth = 2.5;
-                                ctx.lineCap = "round";
-                                ctx.lineJoin = "round";
-                                ctx.stroke();
-
-                                ctx.lineTo(pts[pts.length - 1].x, zY);
-                                ctx.lineTo(pts[0].x, zY);
-                                ctx.closePath();
-
-                                var grad = ctx.createLinearGradient(0, tY, 0, tY + trackH);
-                                grad.addColorStop(0, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25));
-                                grad.addColorStop(1, Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.02));
-                                ctx.fillStyle = grad;
-                                ctx.fill();
+                        Connections {
+                            target: eqCurveLoader.item
+                            ignoreUnknownSignals: true
+                            function onBandEdited(bandIndex, dbVal) {
+                                root.setBand(bandIndex, dbVal);
                             }
                         }
 
-                        Row {
-                            anchors.fill: parent
-
-                            Repeater {
-                                model: 10
-
-                                Item {
-                                    id: colItem
-                                    width: slidersBox.width / 10
-                                    height: slidersBox.height
-
-                                    readonly property bool isHw: slidersBox.isHw
-                                    readonly property real bandVal: isHw
-                                        ? (root.currentBands[index] !== undefined ? root.currentBands[index] : 0)
-                                        : (root.currentSoftwareBands[index] !== undefined ? root.currentSoftwareBands[index] : 0)
-                                    readonly property real trackHeight: slidersBox.trackHeight
-                                    readonly property real topY: slidersBox.topY
-
-                                    StyledText {
-                                        anchors.top: parent.top
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: (colItem.bandVal > 0 ? "+" : "") + (colItem.isHw ? colItem.bandVal : (colItem.bandVal % 1 === 0 ? colItem.bandVal : colItem.bandVal.toFixed(1)))
-                                        font.pixelSize: Theme.fontSizeXSmall
-                                        font.bold: colItem.bandVal !== 0
-                                        color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceTextAlpha
-                                    }
-
-                                    Rectangle {
-                                        x: parent.width / 2 - 1
-                                        y: colItem.topY
-                                        width: 2
-                                        height: colItem.trackHeight
-                                        radius: 1
-                                        color: Theme.surfaceContainerHighest
-                                        opacity: 0.6
-                                    }
-
-                                    Rectangle {
-                                        id: thumbHandle
-                                        width: 14
-                                        height: 14
-                                        radius: 7
-                                        x: parent.width / 2 - 7
-                                        y: colItem.topY + colItem.trackHeight * ((slidersBox.maxDb - colItem.bandVal) / slidersBox.rangeDb) - 7
-                                        color: Theme.surface
-                                        border.color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                        border.width: 2
-
-                                        Rectangle {
-                                            anchors.centerIn: parent
-                                            width: 4
-                                            height: 4
-                                            radius: 2
-                                            color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceVariantText
-                                        }
-                                    }
-
-                                    StyledText {
-                                        anchors.bottom: parent.bottom
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: root.bandFreqs[index]
-                                        font.pixelSize: Theme.fontSizeXSmall
-                                        color: Theme.surfaceVariantText
-                                    }
-
-                                    MouseArea {
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        y: colItem.topY
-                                        height: colItem.trackHeight
-                                        preventStealing: true
-
-                                        function updateFromY(my) {
-                                            var clampedY = Math.max(0, Math.min(colItem.trackHeight, my));
-                                            var fraction = clampedY / colItem.trackHeight;
-                                            if (colItem.isHw) {
-                                                var db = Math.round(slidersBox.maxDb - fraction * slidersBox.rangeDb);
-                                                root.setBand(index, db);
-                                            } else {
-                                                var rawDb = slidersBox.maxDb - fraction * slidersBox.rangeDb;
-                                                var db = Math.round(rawDb * 2) / 2.0;
-                                                root.setBand(index, db);
-                                            }
-                                        }
-
-                                        onPositionChanged: mouse => {
-                                            if (pressed) updateFromY(mouse.y);
-                                        }
-                                        onPressed: mouse => updateFromY(mouse.y)
-                                        onDoubleClicked: root.setBand(index, 0)
-                                    }
-                                }
+                        Connections {
+                            target: root
+                            function onEqCanvasRepaintRequested() {
+                                if (eqCurveLoader.item) eqCurveLoader.item.requestCurvePaint();
                             }
                         }
                     }
