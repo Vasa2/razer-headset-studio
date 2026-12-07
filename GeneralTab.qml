@@ -172,113 +172,79 @@ Column {
                 }
             }
 
-            Column {
-                width: parent.width
-                visible: root.sysMissingKeys.length > 0 && root.sysInstallCommand !== ""
-                spacing: Theme.spacingXS
-
-                StyledText {
-                    width: parent.width
-                    text: root.tr("Не найдены компоненты: {items}", { items: systemCheckCard.missingSummaryText })
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                    wrapMode: Text.WordWrap
-                }
-
-                StyledText {
-                    width: parent.width
-                    text: root.sysDistroFamily === "nixos"
-                          ? root.tr("Добавьте в NixOS configuration.nix:")
-                          : root.tr("Установите для вашей ОС:")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    wrapMode: Text.WordWrap
-                }
-
-                Rectangle {
-                    width: parent.width
-                    implicitHeight: pkgCmdRow.implicitHeight + Theme.spacingS * 2
-                    radius: Theme.cornerRadius
-                    color: Theme.surfaceContainerHighest
-
-                    Row {
-                        id: pkgCmdRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.spacingS
-                        spacing: Theme.spacingS
-
-                        StyledText {
-                            width: parent.width - copyPkgCmdBtn.implicitWidth - Theme.spacingS
-                            text: root.sysInstallCommand
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.family: "monospace"
-                            color: Theme.surfaceText
-                            wrapMode: Text.WrapAnywhere
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        DButton {
-                            id: copyPkgCmdBtn
-                            text: root.tr("Копировать")
-                            iconName: "content_copy"
-                            variant: "filled"
-                            buttonHeight: Theme.buttonHeightXS
-                            anchors.verticalCenter: parent.verticalCenter
-                            onClicked: root.copyCommand(root.sysInstallCommand)
-                        }
+            Repeater {
+                model: [
+                    {
+                        show: root.sysMissingKeys.length > 0 && root.sysInstallCommand !== "",
+                        heading: root.tr("Не найдены компоненты: {items}", { items: systemCheckCard.missingSummaryText }),
+                        sub: root.sysDistroFamily === "nixos" ? root.tr("Добавьте в NixOS configuration.nix:") : root.tr("Установите для вашей ОС:"),
+                        cmd: root.sysInstallCommand
+                    },
+                    {
+                        show: !root.sysUdevOk && root.sysUdevCommand !== "",
+                        heading: root.tr("Нет прав записи USB HID (/dev/hidraw*) для аппаратного DSP. Выполните:"),
+                        sub: "",
+                        cmd: root.sysUdevCommand
                     }
-                }
-            }
+                ]
 
-            Column {
-                width: parent.width
-                visible: !root.sysUdevOk && root.sysUdevCommand !== ""
-                spacing: Theme.spacingXS
-
-                StyledText {
+                Column {
+                    required property var modelData
                     width: parent.width
-                    text: root.tr("Нет прав записи USB HID (/dev/hidraw*) для аппаратного DSP. Выполните:")
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                    wrapMode: Text.WordWrap
-                }
+                    visible: modelData.show
+                    spacing: Theme.spacingXS
 
-                Rectangle {
-                    width: parent.width
-                    implicitHeight: udevCmdRow.implicitHeight + Theme.spacingS * 2
-                    radius: Theme.cornerRadius
-                    color: Theme.surfaceContainerHighest
+                    StyledText {
+                        width: parent.width
+                        text: modelData.heading
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.weight: Font.Medium
+                        color: Theme.surfaceText
+                        wrapMode: Text.WordWrap
+                    }
 
-                    Row {
-                        id: udevCmdRow
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.spacingS
-                        spacing: Theme.spacingS
+                    StyledText {
+                        width: parent.width
+                        visible: modelData.sub !== ""
+                        text: modelData.sub
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                        wrapMode: Text.WordWrap
+                    }
 
-                        StyledText {
-                            width: parent.width - copyUdevCmdBtn.implicitWidth - Theme.spacingS
-                            text: root.sysUdevCommand
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.family: "monospace"
-                            color: Theme.surfaceText
-                            wrapMode: Text.WrapAnywhere
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                    Rectangle {
+                        width: parent.width
+                        implicitHeight: cmdBoxRow.implicitHeight + Theme.spacingS * 2
+                        radius: Theme.cornerRadius
+                        color: Theme.surfaceContainerHighest
 
-                        DButton {
-                            id: copyUdevCmdBtn
-                            text: root.tr("Копировать")
-                            iconName: "content_copy"
-                            variant: "filled"
-                            buttonHeight: Theme.buttonHeightXS
-                            anchors.verticalCenter: parent.verticalCenter
-                            onClicked: root.copyCommand(root.sysUdevCommand)
+                        Row {
+                            id: cmdBoxRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: Theme.spacingS
+                            spacing: Theme.spacingS
+
+                            StyledText {
+                                width: parent.width - copyBoxBtn.implicitWidth - Theme.spacingS
+                                text: modelData.cmd
+                                font.pixelSize: Theme.fontSizeSmall
+                                font.family: "monospace"
+                                color: Theme.surfaceText
+                                wrapMode: Text.WrapAnywhere
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            DButton {
+                                id: copyBoxBtn
+                                text: root.tr("Копировать")
+                                iconName: "content_copy"
+                                variant: "filled"
+                                buttonHeight: Theme.buttonHeightXS
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: root.copyCommand(modelData.cmd)
+                            }
                         }
                     }
                 }

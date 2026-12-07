@@ -6,7 +6,7 @@ import os
 import select
 import time
 
-from .constants import HID_LOCK_FILE
+from .constants import HID_LOCK_FILE, parse_toggle_action
 
 _seq_counter = 1
 _default_domain = 0x80
@@ -146,6 +146,6 @@ def cmd_led(fd, mode_str):
 
 
 def cmd_dnd(fd, val_str):
-    val = 1 if str(val_str).lower().strip() in ("1", "on", "enable", "enabled", "true") else 0
+    val = 1 if parse_toggle_action(val_str) else 0
     send_command(fd, 0xA7, [val])
     print(f"OK: Bluetooth DND {'enabled' if val else 'disabled'}")

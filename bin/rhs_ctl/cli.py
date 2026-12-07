@@ -78,9 +78,7 @@ def _require_arg(argv, min_len, msg):
         sys.exit(1)
 
 
-def print_help():
-    print(
-        """RHS — Razer Headset Studio Controller CLI
+_HELP_TEXT = """RHS — Razer Headset Studio Controller CLI
 Usage: rhs-ctl <command> [args]  (alias: blackshark-ctl)
 
 Commands:
@@ -136,148 +134,93 @@ Commands:
   open-easyeffects         Launch EasyEffects GUI (auto-detects native or Flatpak installation)
   sync                     Restore and sync all saved hardware & DSP settings
 """
-    )
 
 
-def main(argv=None):
-    args = list(sys.argv if argv is None else argv)
-    if len(args) < 2 or args[1] in ("-h", "--help", "help"):
-        print_help()
-        sys.exit(0)
+def print_help():
+    """Print CLI usage summary."""
+    print(_HELP_TEXT)
 
-    cmd = args[1].lower().strip()
 
-    if cmd in ("eq-mode", "eqmode"):
-        with _open_hid_fd() as fd:
-            cmd_eq_mode(fd, args[2] if len(args) > 2 else None)
-        return
-    if cmd in ("software-eq-profiles", "sw-eq-profiles"):
-        cmd_software_eq_profiles()
-        return
-    if cmd in ("software-eq-delete", "sw-eq-delete"):
-        _require_arg(args, 3, "Error: profile name required")
-        cmd_software_eq_delete(args[2])
-        return
-    if cmd in ("software-eq-reset", "sw-eq-reset"):
-        _require_arg(args, 3, "Error: profile name required")
-        cmd_software_eq_reset(args[2])
-        return
-    if cmd in ("software-eq-save", "sw-eq-save"):
-        _require_arg(args, 4, "Error: profile name and 10 band values required")
-        cmd_software_eq_save(args[2], args[3:])
-        return
-    if cmd in ("software-eq-custom", "sw-eq-custom"):
-        _require_arg(args, 3, "Error: 10 band values required")
-        cmd_software_eq_custom(args[2:])
-        return
-    if cmd in ("software-eq", "sw-eq", "software-eq-preset", "sw-eq-preset"):
-        if len(args) < 3:
-            print(load_eq_mode().get("software_preset", "AutoEQ (Harman Studio)"))
-            return
-        cmd_software_eq_preset(args[2])
-        return
-    if cmd in ("software-eq-import", "sw-eq-import"):
-        _require_arg(args, 3, "Error: file path(s) required")
-        cmd_software_eq_import(args[2:])
-        return
-    if cmd in ("software-eq-import-dialog", "sw-eq-import-dialog"):
-        cmd_software_eq_import_dialog()
-        return
-    if cmd in ("software-eq-sync-ee", "sw-eq-sync-ee", "software-eq-sync", "sw-eq-sync"):
-        cmd_software_eq_sync_from_ee(args[2] if len(args) > 2 else None)
-        return
-    if cmd == "eq-profiles":
-        print(json.dumps(load_profiles(), indent=2, ensure_ascii=False))
-        return
-    if cmd == "eq-delete":
-        _require_arg(args, 3, "Error: profile name required")
-        cmd_eq_delete(args[2])
-        return
-    if cmd == "mic-eq-profiles":
-        cmd_mic_eq_profiles()
-        return
-    if cmd == "mic-eq-delete":
-        _require_arg(args, 3, "Error: profile name required")
-        cmd_mic_eq_delete(args[2])
-        return
-    if cmd == "mic-eq-reset":
-        _require_arg(args, 3, "Error: profile name required")
-        cmd_mic_eq_reset(args[2])
-        return
-    if cmd == "mic-eq-save":
-        _require_arg(args, 4, "Error: profile name and 10 band values required")
-        cmd_mic_eq_save(args[2], args[3:])
-        return
-    if cmd == "mic-eq-import":
-        _require_arg(args, 3, "Error: file path(s) required")
-        cmd_mic_eq_import(args[2:])
-        return
-    if cmd == "mic-eq-import-dialog":
-        cmd_mic_eq_import_dialog()
-        return
-    if cmd in ("mic-eq-sync-ee", "mic-eq-sync"):
-        cmd_mic_eq_sync_from_ee(args[2] if len(args) > 2 else None)
-        return
-    if cmd in ("spatial", "spatial-audio", "surround", "7.1"):
-        act = args[2] if len(args) > 2 else "status"
-        p_arg = args[3] if len(args) > 3 else None
-        cmd_spatial(act, profile_arg=p_arg)
-        return
-    if cmd in ("spatial-profile", "spatial-preset"):
-        _require_arg(args, 3, "Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)")
-        cmd_spatial_profile(args[2])
-        return
-    if cmd in ("spatial-test", "spatial-channel-test"):
-        cmd_spatial_test()
-        return
-    if cmd in ("volume-sync", "sync-volume"):
-        cmd_volume_sync()
-        return
-    if cmd in ("language", "lang"):
-        cmd_language(args[2] if len(args) > 2 else None)
-        return
-    if cmd in ("list-audio-devices", "audio-devices"):
-        cmd_list_audio_devices()
-        return
-    if cmd in ("audio-target", "set-audio-target"):
-        if len(args) < 3:
-            print(json.dumps(load_audio_target()))
-            return
-        cmd_audio_target(args[2], args[3] if len(args) > 3 else None)
-        return
-    if cmd in ("probe-hid", "probe"):
-        cmd_probe_hid()
-        return
-    if cmd in ("doctor", "system-check", "deps"):
-        cmd_doctor()
-        return
-    if cmd in ("open-easyeffects", "launch-easyeffects"):
-        cmd_open_easyeffects()
-        return
-    if cmd in ("sync", "restore"):
-        with _open_hid_fd() as fd:
-            cmd_sync(fd)
-        return
-    if cmd in ("rgb", "chroma"):
-        print("Error: Chroma RGB control is not supported in RHS.", file=sys.stderr)
-        sys.exit(1)
+def _dispatch_table(cmd, args, dispatch_map):
+    for aliases, (min_len, err_msg, handler) in dispatch_map.items():
+        if cmd in aliases:
+            if min_len:
+                _require_arg(args, min_len, err_msg)
+            handler()
+            return True
+    return False
 
+
+def _build_no_hid_dispatch(args, opt1, opt2):
+    return {
+        ("software-eq-profiles", "sw-eq-profiles"): (0, None, lambda: cmd_software_eq_profiles()),
+        ("software-eq-delete", "sw-eq-delete"): (3, "Error: profile name required", lambda: cmd_software_eq_delete(args[2])),
+        ("software-eq-reset", "sw-eq-reset"): (3, "Error: profile name required", lambda: cmd_software_eq_reset(args[2])),
+        ("software-eq-save", "sw-eq-save"): (4, "Error: profile name and 10 band values required", lambda: cmd_software_eq_save(args[2], args[3:])),
+        ("software-eq-custom", "sw-eq-custom"): (3, "Error: 10 band values required", lambda: cmd_software_eq_custom(args[2:])),
+        ("software-eq", "sw-eq", "software-eq-preset", "sw-eq-preset"): (0, None, lambda: cmd_software_eq_preset(opt1) if opt1 is not None else print(load_eq_mode().get("software_preset", "AutoEQ (Harman Studio)"))),
+        ("software-eq-import", "sw-eq-import"): (3, "Error: file path(s) required", lambda: cmd_software_eq_import(args[2:])),
+        ("software-eq-import-dialog", "sw-eq-import-dialog"): (0, None, cmd_software_eq_import_dialog),
+        ("software-eq-sync-ee", "sw-eq-sync-ee", "software-eq-sync", "sw-eq-sync"): (0, None, lambda: cmd_software_eq_sync_from_ee(opt1)),
+        ("eq-profiles",): (0, None, lambda: print(json.dumps(load_profiles(), indent=2, ensure_ascii=False))),
+        ("eq-delete",): (3, "Error: profile name required", lambda: cmd_eq_delete(args[2])),
+        ("mic-eq-profiles",): (0, None, cmd_mic_eq_profiles),
+        ("mic-eq-delete",): (3, "Error: profile name required", lambda: cmd_mic_eq_delete(args[2])),
+        ("mic-eq-reset",): (3, "Error: profile name required", lambda: cmd_mic_eq_reset(args[2])),
+        ("mic-eq-save",): (4, "Error: profile name and 10 band values required", lambda: cmd_mic_eq_save(args[2], args[3:])),
+        ("mic-eq-import",): (3, "Error: file path(s) required", lambda: cmd_mic_eq_import(args[2:])),
+        ("mic-eq-import-dialog",): (0, None, cmd_mic_eq_import_dialog),
+        ("mic-eq-sync-ee", "mic-eq-sync"): (0, None, lambda: cmd_mic_eq_sync_from_ee(opt1)),
+        ("spatial", "spatial-audio", "surround", "7.1"): (0, None, lambda: cmd_spatial(opt1 or "status", profile_arg=opt2)),
+        ("spatial-profile", "spatial-preset"): (3, "Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)", lambda: cmd_spatial_profile(args[2])),
+        ("spatial-test", "spatial-channel-test"): (0, None, cmd_spatial_test),
+        ("volume-sync", "sync-volume"): (0, None, cmd_volume_sync),
+        ("language", "lang"): (0, None, lambda: cmd_language(opt1)),
+        ("list-audio-devices", "audio-devices"): (0, None, cmd_list_audio_devices),
+        ("audio-target", "set-audio-target"): (0, None, lambda: cmd_audio_target(opt1, opt2) if opt1 is not None else print(json.dumps(load_audio_target()))),
+        ("probe-hid", "probe"): (0, None, cmd_probe_hid),
+        ("doctor", "system-check", "deps"): (0, None, cmd_doctor),
+        ("open-easyeffects", "launch-easyeffects"): (0, None, cmd_open_easyeffects),
+    }
+
+
+def _build_hid_dispatch(fd, args, opt2):
+    return {
+        ("sleep",): (3, "Error: minutes required", lambda: cmd_sleep(fd, args[2])),
+        ("led",): (3, "Error: mode required", lambda: cmd_led(fd, args[2])),
+        ("dnd",): (3, "Error: state required", lambda: cmd_dnd(fd, args[2])),
+        ("sidetone",): (3, "Error: state required", lambda: cmd_sidetone(fd, args[2], opt2)),
+        ("sidetone-vol",): (3, "Error: volume required", lambda: cmd_sidetone_vol(fd, args[2])),
+        ("mic-gate",): (3, "Error: state required (on|off) [threshold]", lambda: cmd_mic_gate(args[2], opt2)),
+        ("mic-gate-threshold",): (3, "Error: threshold required (0-100)", lambda: cmd_mic_gate_thresh(args[2])),
+        ("mic-clarity",): (3, "Error: state required (on|off)", lambda: cmd_mic_clarity(args[2])),
+        ("mic-norm",): (3, "Error: state required (on|off)", lambda: cmd_mic_norm(args[2])),
+        ("mic-eq",): (3, "Error: preset required (default, boost, broadcast, conference)", lambda: cmd_mic_eq(args[2])),
+        ("mic-sync",): (0, None, cmd_mic_sync),
+        ("eq",): (3, "Error: preset or profile name required", lambda: cmd_eq_preset(fd, args[2])),
+        ("eq-custom", "eq-set"): (3, "Error: 10 band values required", lambda: cmd_eq_custom(fd, args[2:])),
+        ("bass-boost", "bass"): (3, "Error: action required (on, off, set)", lambda: cmd_bass_boost(fd, args[2], opt2)),
+        ("voice-clarity", "clarity"): (3, "Error: action required (on, off, set)", lambda: cmd_voice_clarity(fd, args[2], opt2)),
+        ("sound-normalization", "sound-norm"): (3, "Error: action required (on, off, set)", lambda: cmd_sound_normalization(args[2], opt2)),
+        ("eq-save",): (4, "Error: name and 10 band values required", lambda: cmd_eq_save(fd, args[2], args[3:])),
+        ("eq-reset",): (3, "Error: profile name required", lambda: cmd_eq_reset(fd, args[2])),
+        ("eq-import",): (3, "Error: file path(s) required", lambda: cmd_eq_import(fd, args[2:])),
+        ("eq-import-dialog",): (0, None, lambda: cmd_eq_import_dialog(fd)),
+    }
+
+
+def _run_hid_command(cmd, args, opt2):
     dev_info = detect_blackshark_device()
     caps = dev_info.get("capabilities", {})
-
     with _open_hid_fd() as fd:
         if cmd in ("sleep", "led", "dnd"):
             cap_map = {"sleep": "sleep_timer", "led": "dongle_led", "dnd": "dnd"}
             if not caps.get(cap_map[cmd], False):
-                print(
-                    f"Error: Command '{cmd}' is not supported on {dev_info.get('name')} ({dev_info.get('transport') or 'disconnected'})",
-                    file=sys.stderr,
-                )
+                print(f"Error: Command '{cmd}' is not supported on {dev_info.get('name')} ({dev_info.get('transport') or 'disconnected'})", file=sys.stderr)
                 sys.exit(1)
             if fd is None:
                 print(f"Error: Razer HID device not writable for '{cmd}'", file=sys.stderr)
                 sys.exit(1)
-
         if cmd == "status":
             st = get_status(fd, dev_info)
             if "--json" in args or "-j" in args:
@@ -286,65 +229,33 @@ def main(argv=None):
                 print(f"=== {dev_info.get('name', 'Razer Headset')} ({dev_info.get('transport') or 'offline'}) ===")
                 for k, v in st.items():
                     print(f"  {k}: {v}")
-        elif cmd == "sleep":
-            _require_arg(args, 3, "Error: minutes required")
-            cmd_sleep(fd, args[2])
-        elif cmd == "led":
-            _require_arg(args, 3, "Error: mode required")
-            cmd_led(fd, args[2])
-        elif cmd == "dnd":
-            _require_arg(args, 3, "Error: state required")
-            cmd_dnd(fd, args[2])
-        elif cmd == "sidetone":
-            _require_arg(args, 3, "Error: state required")
-            cmd_sidetone(fd, args[2], args[3] if len(args) > 3 else None)
-        elif cmd == "sidetone-vol":
-            _require_arg(args, 3, "Error: volume required")
-            cmd_sidetone_vol(fd, args[2])
-        elif cmd == "mic-gate":
-            _require_arg(args, 3, "Error: state required (on|off) [threshold]")
-            cmd_mic_gate(args[2], args[3] if len(args) > 3 else None)
-        elif cmd == "mic-gate-threshold":
-            _require_arg(args, 3, "Error: threshold required (0-100)")
-            cmd_mic_gate_thresh(args[2])
-        elif cmd == "mic-clarity":
-            _require_arg(args, 3, "Error: state required (on|off)")
-            cmd_mic_clarity(args[2])
-        elif cmd == "mic-norm":
-            _require_arg(args, 3, "Error: state required (on|off)")
-            cmd_mic_norm(args[2])
-        elif cmd == "mic-eq":
-            _require_arg(args, 3, "Error: preset required (default, boost, broadcast, conference)")
-            cmd_mic_eq(args[2])
-        elif cmd == "mic-sync":
-            cmd_mic_sync()
-        elif cmd == "eq":
-            _require_arg(args, 3, "Error: preset or profile name required")
-            cmd_eq_preset(fd, args[2])
-        elif cmd in ("eq-custom", "eq-set"):
-            _require_arg(args, 3, "Error: 10 band values required")
-            cmd_eq_custom(fd, args[2:])
-        elif cmd in ("bass-boost", "bass"):
-            _require_arg(args, 3, "Error: action required (on, off, set)")
-            cmd_bass_boost(fd, args[2], args[3] if len(args) > 3 else None)
-        elif cmd in ("voice-clarity", "clarity"):
-            _require_arg(args, 3, "Error: action required (on, off, set)")
-            cmd_voice_clarity(fd, args[2], args[3] if len(args) > 3 else None)
-        elif cmd in ("sound-normalization", "sound-norm"):
-            _require_arg(args, 3, "Error: action required (on, off, set)")
-            cmd_sound_normalization(args[2], args[3] if len(args) > 3 else None)
-        elif cmd == "eq-save":
-            _require_arg(args, 4, "Error: name and 10 band values required")
-            cmd_eq_save(fd, args[2], args[3:])
-        elif cmd == "eq-reset":
-            _require_arg(args, 3, "Error: profile name required")
-            cmd_eq_reset(fd, args[2])
-        elif cmd == "eq-import":
-            _require_arg(args, 3, "Error: file path(s) required")
-            cmd_eq_import(fd, args[2:])
-        elif cmd == "eq-import-dialog":
-            cmd_eq_import_dialog(fd)
-        else:
+            return
+        if not _dispatch_table(cmd, args, _build_hid_dispatch(fd, args, opt2)):
             print(f"Error: Unknown command '{cmd}'")
             print_help()
             sys.exit(1)
+
+
+def main(argv=None):
+    """Parse CLI arguments and dispatch the requested subcommand."""
+    args = list(sys.argv if argv is None else argv)
+    if len(args) < 2 or args[1] in ("-h", "--help", "help"):
+        print_help()
+        sys.exit(0)
+    cmd = args[1].lower().strip()
+    opt1 = args[2] if len(args) > 2 else None
+    opt2 = args[3] if len(args) > 3 else None
+    if cmd in ("eq-mode", "eqmode"):
+        with _open_hid_fd() as fd:
+            cmd_eq_mode(fd, opt1)
+        return
+    if cmd in ("sync", "restore"):
+        with _open_hid_fd() as fd:
+            cmd_sync(fd)
+        return
+    if cmd in ("rgb", "chroma"):
+        print("Error: Chroma RGB control is not supported in RHS.", file=sys.stderr)
+        sys.exit(1)
+    if _dispatch_table(cmd, args, _build_no_hid_dispatch(args, opt1, opt2)):
+        return
+    _run_hid_command(cmd, args, opt2)

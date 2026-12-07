@@ -13,6 +13,8 @@ from .constants import (
     TARGET_MIC_FREQS,
     get_canonical_mic_preset,
     is_factory_mic_preset,
+    parse_toggle_action,
+    split_bands_args,
 )
 from .devices import get_blackshark_sink_name
 from .easyeffects import (
@@ -24,7 +26,7 @@ from .easyeffects import (
     make_eq_channel_bands,
     make_limiter_preset,
 )
-from .eq import calc_10_bands_from_param, parse_eq_profile, pick_files_dialog
+from .eq import calc_10_bands_from_param, parse_eq_profile, run_import_dialog
 from .hid import send_command
 from .storage import (
     atomic_write_json,
@@ -90,135 +92,84 @@ def parse_mic_eq_content(text):
     return parse_eq_profile(text, TARGET_MIC_FREQS, -12.0, 12.0, integer_output=False, allow_raw_fallback=False)["bands"]
 
 
-def apply_mic_settings():
-    st = load_mic_settings()
-    ee = get_ee_env()
-    os.makedirs(ee["input_presets_dir"], exist_ok=True)
-
-    plugins_order = []
-    preset_data = {"blocklist": []}
-
+def _build_mic_preset_data(st):
+    plugins_order, preset_data = [], {"blocklist": []}
     if st["clarity_enabled"]:
-        preset_data["rnnoise"] = {
-            "bypass": False,
-            "enable-vad": False,
-            "input-gain": 0.0,
-            "model-name": "",
-            "output-gain": 0.0,
-            "release": 20.0,
-            "vad-thres": 50.0,
-        }
+        preset_data["rnnoise"] = {"bypass": False, "enable-vad": False, "input-gain": 0.0, "model-name": "", "output-gain": 0.0, "release": 20.0, "vad-thres": 50.0}
         plugins_order.append("rnnoise")
-
     if st["gate_enabled"]:
         thresh_db = round(-60.0 + (float(st["gate_threshold"]) / 100.0) * 45.0, 1)
         preset_data["gate"] = {
-            "attack": 5.0,
-            "bypass": False,
-            "curve-threshold": thresh_db,
-            "curve-zone": -6.0,
-            "hysteresis": True,
-            "hysteresis-threshold": -3.0,
-            "hysteresis-zone": -1.0,
-            "input-gain": 0.0,
-            "output-gain": 0.0,
-            "reduction": -24.0,
-            "release": 200.0,
+            "attack": 5.0, "bypass": False, "curve-threshold": thresh_db, "curve-zone": -6.0,
+            "hysteresis": True, "hysteresis-threshold": -3.0, "hysteresis-zone": -1.0,
+            "input-gain": 0.0, "output-gain": 0.0, "reduction": -24.0, "release": 200.0,
         }
         plugins_order.append("gate")
-
     all_profiles = load_mic_profiles()
     active_name = get_canonical_mic_preset(st.get("eq_preset", "По умолчанию (Чистый голос)"))
-    eq_gains = all_profiles.get(active_name)
-    if not eq_gains:
-        eq_gains = next(
-            (v for k, v in all_profiles.items() if k.lower().strip() == str(active_name).lower().strip()),
-            DEFAULT_MIC_PROFILES["По умолчанию (Чистый голос)"],
-        )
-
-    preset_data["equalizer"] = {
-        "bypass": False,
-        "input-gain": 0.0,
-        "output-gain": 0.0,
-        "mode": "IIR",
-        "num-bands": 10,
-        "left": make_eq_channel_bands(eq_gains),
-        "right": make_eq_channel_bands(eq_gains),
-    }
+    eq_gains = all_profiles.get(active_name) or next(
+        (v for k, v in all_profiles.items() if k.lower().strip() == str(active_name).lower().strip()),
+        DEFAULT_MIC_PROFILES["По умолчанию (Чистый голос)"],
+    )
+    preset_data["equalizer"] = {"bypass": False, "input-gain": 0.0, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eq_gains), "right": make_eq_channel_bands(eq_gains)}
     plugins_order.append("equalizer")
-
     if st["norm_enabled"]:
-        preset_data["autogain"] = {
-            "bypass": False,
-            "input-gain": 0.0,
-            "maximum-history": 10.0,
-            "output-gain": 0.0,
-            "reference": "Geometric Mean",
-            "silence-threshold": -55.0,
-            "target": -18.0,
-            "window": 3.0,
-        }
-        plugins_order.append("autogain")
-        preset_data["limiter"] = make_limiter_preset(
-            threshold=-1.0, attack=2.0, release=20.0, oversampling="Half x2/24 bit"
-        )
-        plugins_order.append("limiter")
-
+        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -55.0, "target": -18.0, "window": 3.0}
+        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=20.0, oversampling="Half x2/24 bit")
+        plugins_order.extend(["autogain", "limiter"])
     preset_data["plugins_order"] = plugins_order
+    return preset_data
+
+
+def apply_mic_settings():
+    """Write EasyEffects input preset for the current microphone settings and load it."""
+    ee = get_ee_env()
+    os.makedirs(ee["input_presets_dir"], exist_ok=True)
     mic_file = ee["mic_preset_file"]
     with file_lock(mic_file):
-        atomic_write_json(mic_file, {"input": preset_data}, ensure_ascii=False)
-
+        atomic_write_json(mic_file, {"input": _build_mic_preset_data(load_mic_settings())}, ensure_ascii=False)
     ensure_easyeffects_running()
     ee_load_preset("input", "BlackSharkMic")
 
 
+def _stop_sidetone_loopback():
+    if has_user_systemd():
+        subprocess.run(["systemctl", "--user", "stop", "blackshark-sidetone"], capture_output=True)
+    if shutil.which("pkill"):
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "pw-loopback.*BlackShark_Sidetone"], capture_output=True)
+
+
 def cmd_sidetone(fd, on_str, vol_str=None):
-    on = 1 if on_str.lower().strip() in ("1", "on", "enable", "enabled", "true") else 0
-    state = load_sidetone()
-    state["enabled"] = bool(on)
+    """Toggle post-DSP mic sidetone monitoring and optionally adjust its level."""
+    on, state = bool(parse_toggle_action(on_str)), load_sidetone()
+    state["enabled"] = on
     if vol_str is not None:
         try:
             state["level"] = max(0, min(15, int(vol_str)))
         except ValueError:
             pass
     save_sidetone(state)
-
-    # Mute raw analog chip sidetone (0x98 = 0) so only post-DSP voice plays back.
     if fd:
         send_command(fd, 0x98, [0x00])
-
-    if on:
-        ensure_easyeffects_running()
-        source_target = "easyeffects_source"
-        sink_target = get_blackshark_sink_name()
-        if not sink_target:
-            print("Warning: No output sink found for sidetone monitoring", file=sys.stderr)
-            return
-
-        if has_user_systemd():
-            subprocess.run(["systemctl", "--user", "stop", "blackshark-sidetone"], capture_output=True)
-        subprocess.run(["pkill", "-f", "pw-loopback.*BlackShark_Sidetone"], capture_output=True)
-        loop_cmd = [
-            "pw-loopback", "-n", "BlackShark_Sidetone", "-l", "1",
-            "-C", source_target,
-            "-P", sink_target,
-        ]
-        if has_user_systemd() and shutil.which("systemd-run"):
-            subprocess.run(["systemd-run", "--user", "--unit=blackshark-sidetone"] + loop_cmd, capture_output=True)
-        else:
-            subprocess.Popen(loop_cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        for _ in range(15):
-            time.sleep(0.1)
-            if set_sidetone_stream_volume(state["level"]):
-                break
-        print(f"OK: Sidetone enabled (Post-DSP studio monitoring at {state['level']}/15)")
+    _stop_sidetone_loopback()
+    if not on:
+        return print("OK: Sidetone disabled")
+    if not shutil.which("pw-loopback"):
+        return print("Warning: pw-loopback is not installed (PipeWire tools missing)", file=sys.stderr)
+    ensure_easyeffects_running()
+    sink_target = get_blackshark_sink_name()
+    if not sink_target:
+        return print("Warning: No output sink found for sidetone monitoring", file=sys.stderr)
+    loop_cmd = ["pw-loopback", "-n", "BlackShark_Sidetone", "-l", "1", "-C", "easyeffects_source", "-P", sink_target]
+    if has_user_systemd() and shutil.which("systemd-run"):
+        subprocess.run(["systemd-run", "--user", "--unit=blackshark-sidetone"] + loop_cmd, capture_output=True)
     else:
-        if has_user_systemd():
-            subprocess.run(["systemctl", "--user", "stop", "blackshark-sidetone"], capture_output=True)
-        subprocess.run(["pkill", "-f", "pw-loopback.*BlackShark_Sidetone"], capture_output=True)
-        print("OK: Sidetone disabled")
+        subprocess.Popen(loop_cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(15):
+        time.sleep(0.1)
+        if set_sidetone_stream_volume(state["level"]):
+            break
+    print(f"OK: Sidetone enabled (Post-DSP studio monitoring at {state['level']}/15)")
 
 
 def cmd_sidetone_vol(fd, vol_str):
@@ -235,11 +186,9 @@ def cmd_sidetone_vol(fd, vol_str):
 
 def cmd_mic_gate(action, thresh_str=None):
     st = load_mic_settings()
-    act = action.lower().strip()
-    if act in ("on", "enable", "1", "true"):
-        st["gate_enabled"] = True
-    elif act in ("off", "disable", "0", "false"):
-        st["gate_enabled"] = False
+    toggled = parse_toggle_action(action)
+    if toggled is not None:
+        st["gate_enabled"] = toggled
     if thresh_str is not None:
         try:
             st["gate_threshold"] = max(0, min(100, int(thresh_str)))
@@ -261,28 +210,22 @@ def cmd_mic_gate_thresh(thresh_str):
     print(f"OK: Voice Gate threshold set to {st['gate_threshold']}%")
 
 
-def cmd_mic_clarity(action):
+def _cmd_mic_flag(field, label, action):
     st = load_mic_settings()
-    act = action.lower().strip()
-    if act in ("on", "enable", "1", "true"):
-        st["clarity_enabled"] = True
-    elif act in ("off", "disable", "0", "false"):
-        st["clarity_enabled"] = False
+    toggled = parse_toggle_action(action)
+    if toggled is not None:
+        st[field] = toggled
     save_mic_settings(st)
     apply_mic_settings()
-    print(f"OK: Mic Clear Voice {'enabled' if st['clarity_enabled'] else 'disabled'}")
+    print(f"OK: {label} {'enabled' if st[field] else 'disabled'}")
+
+
+def cmd_mic_clarity(action):
+    _cmd_mic_flag("clarity_enabled", "Mic Clear Voice", action)
 
 
 def cmd_mic_norm(action):
-    st = load_mic_settings()
-    act = action.lower().strip()
-    if act in ("on", "enable", "1", "true"):
-        st["norm_enabled"] = True
-    elif act in ("off", "disable", "0", "false"):
-        st["norm_enabled"] = False
-    save_mic_settings(st)
-    apply_mic_settings()
-    print(f"OK: Mic Normalization {'enabled' if st['norm_enabled'] else 'disabled'}")
+    _cmd_mic_flag("norm_enabled", "Mic Normalization", action)
 
 
 def cmd_mic_eq(preset_name):
@@ -304,10 +247,7 @@ def cmd_mic_eq_profiles():
 
 
 def cmd_mic_eq_save(name, bands_args):
-    if len(bands_args) == 1 and (isinstance(bands_args[0], list) or "," in str(bands_args[0]) or " " in str(bands_args[0])):
-        raw = bands_args[0] if isinstance(bands_args[0], list) else str(bands_args[0]).replace(",", " ").split()
-    else:
-        raw = bands_args
+    raw = split_bands_args(bands_args)
 
     if len(raw) != 10:
         print(f"Error: Exactly 10 band values required (got {len(raw)})", file=sys.stderr)
@@ -404,17 +344,7 @@ def cmd_mic_eq_import(file_paths):
 
 
 def cmd_mic_eq_import_dialog():
-    file_paths, tool_ok = pick_files_dialog("Select microphone EQ profiles", "Mic EQ Profiles")
-    if file_paths:
-        cmd_mic_eq_import(file_paths)
-    elif not tool_ok:
-        print(json.dumps({
-            "success": False,
-            "error_code": "no_file_dialog_tool",
-            "error": "No file picker found (install zenity, kdialog, or pyside6)",
-        }))
-    else:
-        print(json.dumps({"success": False, "cancelled": True}))
+    run_import_dialog("Select microphone EQ profiles", "Mic EQ Profiles", cmd_mic_eq_import)
 
 
 def cmd_mic_eq_sync_from_ee(target_name=None):

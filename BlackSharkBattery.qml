@@ -10,6 +10,37 @@ import qs.Modules.Plugins
 PluginComponent {
     id: root
 
+    component WatchedFile : FileView {
+        id: watcher
+        property int debounceMs: 100
+        watchChanges: true
+        onFileChanged: _reloadTimer.restart()
+        property Timer _reloadTimer: Timer {
+            interval: watcher.debounceMs
+            repeat: false
+            onTriggered: watcher.reload()
+        }
+    }
+
+    function _readSetting(pluginDataObj, key, fallback) {
+        if (pluginDataObj && pluginDataObj[key] !== undefined) return pluginDataObj[key];
+        var ps = SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"];
+        if (ps && ps[key] !== undefined) return ps[key];
+        return fallback;
+    }
+
+    function _extractProcJson(text) {
+        var out = (text || "").trim();
+        var s = out.indexOf("{");
+        var e = out.lastIndexOf("}");
+        if (s !== -1 && e > s) return JSON.parse(out.substring(s, e + 1));
+        return null;
+    }
+
+    function _cleanEmoji(s) {
+        return (s || "").toString().replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
+    }
+
     // Localization (shared LocaleHelper.qml)
     LocaleHelper {
         id: i18n
@@ -76,295 +107,109 @@ PluginComponent {
     readonly property int lightBaselineHours: (root.pluginData && root.pluginData.lightBaselineHours !== undefined) ? root.pluginData.lightBaselineHours : 70
     readonly property bool notifyFullCharge: (root.pluginData && root.pluginData.notifyFullCharge !== undefined) ? root.pluginData.notifyFullCharge : true
     readonly property bool playSoundAlert: (root.pluginData && root.pluginData.playSoundAlert !== undefined) ? root.pluginData.playSoundAlert : false
-    readonly property bool showEstimatedTimeInTray: {
-        if (root.pluginData && root.pluginData.showEstimatedTimeInTray !== undefined) return root.pluginData.showEstimatedTimeInTray;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].showEstimatedTimeInTray !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].showEstimatedTimeInTray;
-        }
-        return true;
-    }
-    readonly property bool showBatteryPercentInTray: {
-        if (root.pluginData && root.pluginData.showBatteryPercentInTray !== undefined) return root.pluginData.showBatteryPercentInTray;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].showBatteryPercentInTray !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].showBatteryPercentInTray;
-        }
-        return true;
-    }
-    readonly property bool showMicStatusInTray: {
-        if (root.pluginData && root.pluginData.showMicStatusInTray !== undefined) return root.pluginData.showMicStatusInTray;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].showMicStatusInTray !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].showMicStatusInTray;
-        }
-        return true;
-    }
+    readonly property bool showEstimatedTimeInTray: root._readSetting(root.pluginData, "showEstimatedTimeInTray", true)
+    readonly property bool showBatteryPercentInTray: root._readSetting(root.pluginData, "showBatteryPercentInTray", true)
+    readonly property bool showMicStatusInTray: root._readSetting(root.pluginData, "showMicStatusInTray", true)
 
     // Hardware status properties (bound reactively to persistent settings)
-    property bool sidetoneEnabled: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].sidetoneEnabled !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].sidetoneEnabled;
-        }
-        return false;
-    }
-    property int sidetoneLevel: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].sidetoneLevel !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].sidetoneLevel;
-        }
-        return 10;
-    }
-    property bool bassBoostActive: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].bassBoostEnabled !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].bassBoostEnabled;
-        }
-        return false;
-    }
-    property bool voiceClarityActive: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].voiceClarityEnabled !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].voiceClarityEnabled;
-        }
-        return false;
-    }
-    property bool soundNormActive: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].soundNormalizationEnabled !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].soundNormalizationEnabled;
-        }
-        return false;
-    }
-    property bool spatialActive: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].spatialAudioEnabled !== undefined) {
-            return SettingsData.pluginSettings["blacksharkBattery"].spatialAudioEnabled;
-        }
-        return false;
-    }
-    property string spatialProfile: {
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].spatialProfile) {
-            return SettingsData.pluginSettings["blacksharkBattery"].spatialProfile;
-        }
-        return "razer_thx";
+    property bool sidetoneEnabled: root._readSetting(null, "sidetoneEnabled", false)
+    property int sidetoneLevel: root._readSetting(null, "sidetoneLevel", 10)
+    property bool bassBoostActive: root._readSetting(null, "bassBoostEnabled", false)
+    property bool voiceClarityActive: root._readSetting(null, "voiceClarityEnabled", false)
+    property bool soundNormActive: root._readSetting(null, "soundNormalizationEnabled", false)
+    property bool spatialActive: root._readSetting(null, "spatialAudioEnabled", false)
+    property string spatialProfile: root._readSetting(null, "spatialProfile", "razer_thx")
+
+    function _readWatcherJson(w) {
+        try { return (w && w.text) ? JSON.parse(w.text() || "{}") : {}; } catch (_) { return {}; }
     }
 
     property string activePreset: {
         var fromFile = (activePresetWatcher && activePresetWatcher.text) ? (activePresetWatcher.text() || "").trim() : "";
-        if (fromFile) return fromFile;
-        if (root.pluginData && root.pluginData.hardwareEqPreset) return root.pluginData.hardwareEqPreset;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].hardwareEqPreset) {
-            return SettingsData.pluginSettings["blacksharkBattery"].hardwareEqPreset;
-        }
-        return "AutoEQ (Harman)";
+        return fromFile || root._readSetting(root.pluginData, "hardwareEqPreset", "AutoEQ (Harman)");
     }
 
     property string eqMode: {
-        try {
-            var data = JSON.parse(eqModeWatcher.text() || "{}");
-            if (data.mode) return data.mode;
-        } catch(_) {}
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].eqMode) {
-            return SettingsData.pluginSettings["blacksharkBattery"].eqMode;
-        }
-        return "hardware";
+        var data = _readWatcherJson(eqModeWatcher);
+        return data.mode || root._readSetting(null, "eqMode", "hardware");
     }
 
     property string activeSoftwarePreset: {
-        try {
-            var data = JSON.parse(eqModeWatcher.text() || "{}");
-            if (data.software_preset) return data.software_preset;
-        } catch(_) {}
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && SettingsData.pluginSettings["blacksharkBattery"].softwareEqPreset) {
-            return SettingsData.pluginSettings["blacksharkBattery"].softwareEqPreset;
-        }
-        return "AutoEQ (Harman Studio)";
+        var data = _readWatcherJson(eqModeWatcher);
+        return data.software_preset || root._readSetting(null, "softwareEqPreset", "AutoEQ (Harman Studio)");
     }
 
-    property var defaultSoftwarePresetConfig: [
-        { "id": "AutoEQ (Harman Studio)", "label": "AutoEQ (Harman Studio)", "visible": true, "builtin": true, "bands": [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], "defaultBands": [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8] },
-        { "id": "Flat (0 dB)", "label": "Flat (0 dB)", "visible": true, "builtin": true, "bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "defaultBands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
-        { "id": "Acoustic & Vocal", "label": "Acoustic & Vocal", "visible": true, "builtin": true, "bands": [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], "defaultBands": [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0] },
-        { "id": "Bass Heavy (Electronic)", "label": "Bass Heavy (Electronic)", "visible": true, "builtin": true, "bands": [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], "defaultBands": [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0] },
-        { "id": "Competitive FPS (Spatial)", "label": "Competitive FPS (Spatial)", "visible": true, "builtin": true, "bands": [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], "defaultBands": [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0] },
-        { "id": "Cinema & Immersion", "label": "Cinema & Immersion", "visible": true, "builtin": true, "bands": [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], "defaultBands": [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5] }
+    readonly property var defaultSoftwarePresetConfig: [
+        { id: "AutoEQ (Harman Studio)", label: "AutoEQ (Harman Studio)", visible: true, builtin: true, bands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], defaultBands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], preamp: -8.4 },
+        { id: "Flat (0 dB)", label: "Flat (0 dB)", visible: true, builtin: true, bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], defaultBands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], preamp: 0.0 },
+        { id: "Acoustic & Vocal", label: "Acoustic & Vocal", visible: true, builtin: true, bands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], defaultBands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], preamp: 0.0 },
+        { id: "Bass Heavy (Electronic)", label: "Bass Heavy (Electronic)", visible: true, builtin: true, bands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], defaultBands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], preamp: 0.0 },
+        { id: "Competitive FPS (Spatial)", label: "Competitive FPS (Spatial)", visible: true, builtin: true, bands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], defaultBands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], preamp: 0.0 },
+        { id: "Cinema & Immersion", label: "Cinema & Immersion", visible: true, builtin: true, bands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], defaultBands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], preamp: 0.0 }
     ]
-
     readonly property var activeSoftwarePresetConfig: {
-        if (root.pluginData && root.pluginData.softwarePresetConfig && Array.isArray(root.pluginData.softwarePresetConfig) && root.pluginData.softwarePresetConfig.length > 0)
-            return root.pluginData.softwarePresetConfig;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && Array.isArray(SettingsData.pluginSettings["blacksharkBattery"].softwarePresetConfig) && SettingsData.pluginSettings["blacksharkBattery"].softwarePresetConfig.length > 0)
-            return SettingsData.pluginSettings["blacksharkBattery"].softwarePresetConfig;
-        return defaultSoftwarePresetConfig;
+        var cfg = root._readSetting(root.pluginData, "softwarePresetConfig", null);
+        return Array.isArray(cfg) && cfg.length > 0 ? cfg : defaultSoftwarePresetConfig;
     }
-
-    readonly property var visibleSoftwarePresets: {
-        var res = [];
-        var cfg = activeSoftwarePresetConfig;
-        for (var i = 0; i < cfg.length; i++) {
-            if (cfg[i].visible !== false) {
-                res.push(cfg[i]);
-            }
-        }
-        return res;
-    }
-
+    readonly property var visibleSoftwarePresets: activeSoftwarePresetConfig.filter(function(p) { return p.visible !== false; })
     property var currentSoftwareBands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8]
 
-    // --- МОДУЛЬНЫЙ КОНСТРУКТОР СЕКЦИЙ МЕНЮ ТРЕЯ ---
-    property var defaultTraySections: [
-        {
-            "id": "batteryBar",
-            "label": "Полоса заряда аккумулятора",
-            "desc": "Цветной прогресс-бар уровня батареи гарнитуры",
-            "icon": "battery_charging_full",
-            "visible": true
-        },
-        {
-            "id": "sinkWarning",
-            "label": "Предупреждение о выводе звука",
-            "desc": "Кнопка переключения, если звук направлен мимо гарнитуры",
-            "icon": "volume_off",
-            "visible": true
-        },
-        {
-            "id": "volumeControl",
-            "label": "Громкость и микрофон",
-            "desc": "Регулятор громкости звука и кнопка отключения микрофона",
-            "icon": "volume_up",
-            "visible": true
-        },
-        {
-            "id": "enhancements",
-            "label": "Улучшения звука (Synapse)",
-            "desc": "Быстрые кнопки Bass Boost, Voice Clarity и Normalization",
-            "icon": "auto_fix_high",
-            "visible": false
-        },
-        {
-            "id": "sidetone",
-            "label": "Самопрослушивание (Sidetone)",
-            "desc": "Быстрое переключение и громкость мониторинга микрофона",
-            "icon": "hearing",
-            "visible": false
-        },
-        {
-            "id": "eqSection",
-            "label": "Аппаратный эквалайзер (DSP)",
-            "desc": "Кнопки выбора пресетов и 10-полосный редактор частот",
-            "icon": "equalizer",
-            "visible": true
-        },
-        {
-            "id": "easyEffects",
-            "label": "Кнопка EasyEffects",
-            "desc": "Кнопка быстрого запуска аудиопроцессора EasyEffects",
-            "icon": "tune",
-            "visible": true
-        }
+    readonly property var defaultTraySections: [
+        { id: "batteryBar", label: "Полоса заряда аккумулятора", desc: "Цветной прогресс-бар уровня батареи гарнитуры", icon: "battery_charging_full", visible: true },
+        { id: "sinkWarning", label: "Предупреждение о выводе звука", desc: "Кнопка переключения, если звук направлен мимо гарнитуры", icon: "volume_off", visible: true },
+        { id: "volumeControl", label: "Громкость и микрофон", desc: "Регулятор громкости звука и кнопка отключения микрофона", icon: "volume_up", visible: true },
+        { id: "enhancements", label: "Улучшения звука (Synapse)", desc: "Быстрые кнопки Bass Boost, Voice Clarity и Normalization", icon: "auto_fix_high", visible: false },
+        { id: "sidetone", label: "Самопрослушивание (Sidetone)", desc: "Быстрое переключение и громкость мониторинга микрофона", icon: "hearing", visible: false },
+        { id: "eqSection", label: "Аппаратный эквалайзер (DSP)", desc: "Кнопки выбора пресетов и 10-полосный редактор частот", icon: "equalizer", visible: true },
+        { id: "easyEffects", label: "Кнопка EasyEffects", desc: "Кнопка быстрого запуска аудиопроцессора EasyEffects", icon: "tune", visible: true }
     ]
-
-    readonly property var activeTraySectionsConfig: {
-        var saved = null;
-        if (root.pluginData && Array.isArray(root.pluginData.traySectionsConfig) && root.pluginData.traySectionsConfig.length > 0) {
-            saved = root.pluginData.traySectionsConfig;
-        } else if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && Array.isArray(SettingsData.pluginSettings["blacksharkBattery"].traySectionsConfig) && SettingsData.pluginSettings["blacksharkBattery"].traySectionsConfig.length > 0) {
-            saved = SettingsData.pluginSettings["blacksharkBattery"].traySectionsConfig;
-        }
-        return root.normalizeTraySections(saved);
-    }
-
+    readonly property var activeTraySectionsConfig: normalizeTraySections(root._readSetting(root.pluginData, "traySectionsConfig", null))
     property var traySectionsConfig: activeTraySectionsConfig
 
     function normalizeTraySections(loaded) {
-        var baseList = [];
-        if (loaded && Array.isArray(loaded) && loaded.length > 0) {
-            baseList = loaded.slice();
-        } else {
-            baseList = defaultTraySections.slice();
-        }
-
-        var normalized = [];
-        var seenIds = {};
-
+        var defaults = defaultTraySections;
+        var baseList = (loaded && Array.isArray(loaded) && loaded.length > 0) ? loaded : defaults;
+        var out = [];
+        var seen = {};
         for (var i = 0; i < baseList.length; i++) {
             var item = baseList[i];
-            if (!item || !item.id) continue;
-            if (seenIds[item.id]) continue;
-            seenIds[item.id] = true;
-
-            var def = null;
-            for (var d = 0; d < defaultTraySections.length; d++) {
-                if (defaultTraySections[d].id === item.id) {
-                    def = defaultTraySections[d];
+            if (!item || !item.id || seen[item.id]) continue;
+            seen[item.id] = true;
+            for (var d = 0; d < defaults.length; d++) {
+                if (defaults[d].id === item.id) {
+                    var def = defaults[d];
+                    out.push({ id: def.id, label: def.label, desc: def.desc, icon: def.icon, visible: item.visible !== undefined ? item.visible : def.visible });
                     break;
                 }
             }
-            if (def) {
-                normalized.push({
-                    "id": def.id,
-                    "label": def.label,
-                    "desc": def.desc,
-                    "icon": def.icon,
-                    "visible": (item.visible !== undefined) ? item.visible : def.visible
-                });
+        }
+        for (var j = 0; j < defaults.length; j++) {
+            if (!seen[defaults[j].id]) {
+                out.push(Object.assign({}, defaults[j]));
+                seen[defaults[j].id] = true;
             }
         }
-
-        for (var j = 0; j < defaultTraySections.length; j++) {
-            var dItem = defaultTraySections[j];
-            if (!seenIds[dItem.id]) {
-                normalized.push(Object.assign({}, dItem));
-                seenIds[dItem.id] = true;
-            }
-        }
-
-        return normalized;
+        return out;
     }
 
     function loadTraySectionsConfig() {
-        var saved = null;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && Array.isArray(SettingsData.pluginSettings["blacksharkBattery"].traySectionsConfig)) {
-            saved = SettingsData.pluginSettings["blacksharkBattery"].traySectionsConfig;
-        } else if (root.pluginData && Array.isArray(root.pluginData.traySectionsConfig)) {
-            saved = root.pluginData.traySectionsConfig;
-        }
-        traySectionsConfig = normalizeTraySections(saved);
+        var saved = root._readSetting(root.pluginData, "traySectionsConfig", null);
+        traySectionsConfig = normalizeTraySections(Array.isArray(saved) ? saved : null);
     }
 
-    // Synapse hardware toggles
-    function toggleBassBoost() {
-        var next = !bassBoostActive;
-        bassBoostActive = next;
-        Quickshell.execDetached([root.ctlBin, "bass-boost", next ? "on" : "off"]);
-        root.saveSetting("bassBoostEnabled", next);
-        ToastService.showInfo("Bass Boost", next ? root.tr("Насыщение басов включено") : root.tr("Насыщение басов выключено"), "", "graphic_eq");
+    function _toggleDspFeature(propName, settingKey, cliCmd, toastTitle, onMsg, offMsg, icon, extraArgs) {
+        var next = !root[propName];
+        root[propName] = next;
+        Quickshell.execDetached([root.ctlBin, cliCmd, next ? "on" : "off"].concat(extraArgs || []));
+        root.saveSetting(settingKey, next);
+        ToastService.showInfo(toastTitle, next ? onMsg : offMsg, "", icon);
     }
 
-    function toggleVoiceClarity() {
-        var next = !voiceClarityActive;
-        voiceClarityActive = next;
-        Quickshell.execDetached([root.ctlBin, "voice-clarity", next ? "on" : "off"]);
-        root.saveSetting("voiceClarityEnabled", next);
-        ToastService.showInfo("Voice Clarity", next ? root.tr("Четкость речи включена") : root.tr("Четкость речи выключена"), "", "record_voice_over");
-    }
-
-    function toggleSoundNormalization() {
-        var next = !soundNormActive;
-        soundNormActive = next;
-        Quickshell.execDetached([root.ctlBin, "sound-normalization", next ? "on" : "off"]);
-        root.saveSetting("soundNormalizationEnabled", next);
-        ToastService.showInfo("Sound Normalization", next ? root.tr("Нормализация звука включена") : root.tr("Нормализация звука выключена"), "", "compress");
-    }
-
-    function toggleSpatialAudio() {
-        var next = !spatialActive;
-        spatialActive = next;
-        Quickshell.execDetached([root.ctlBin, "spatial", next ? "on" : "off"]);
-        root.saveSetting("spatialAudioEnabled", next);
-        ToastService.showInfo("7.1 Spatial Audio", next ? root.tr("Пространственный 7.1 звук включен") : root.tr("Пространственный 7.1 звук выключен"), "", "surround_sound");
-    }
-
-    function toggleSidetone() {
-        var next = !sidetoneEnabled;
-        sidetoneEnabled = next;
-        Quickshell.execDetached([root.ctlBin, "sidetone", next ? "on" : "off", String(sidetoneLevel)]);
-        root.saveSetting("sidetoneEnabled", next);
-        ToastService.showInfo(root.tr("Самопрослушивание"), next ? root.tr("Sidetone включен (Post-DSP)") : root.tr("Sidetone выключен"), "", "hearing");
-    }
+    function toggleBassBoost() { _toggleDspFeature("bassBoostActive", "bassBoostEnabled", "bass-boost", "Bass Boost", root.tr("Насыщение басов включено"), root.tr("Насыщение басов выключено"), "graphic_eq"); }
+    function toggleVoiceClarity() { _toggleDspFeature("voiceClarityActive", "voiceClarityEnabled", "voice-clarity", "Voice Clarity", root.tr("Четкость речи включена"), root.tr("Четкость речи выключена"), "record_voice_over"); }
+    function toggleSoundNormalization() { _toggleDspFeature("soundNormActive", "soundNormalizationEnabled", "sound-normalization", "Sound Normalization", root.tr("Нормализация звука включена"), root.tr("Нормализация звука выключена"), "compress"); }
+    function toggleSpatialAudio() { _toggleDspFeature("spatialActive", "spatialAudioEnabled", "spatial", "7.1 Spatial Audio", root.tr("Пространственный 7.1 звук включен"), root.tr("Пространственный 7.1 звук выключен"), "surround_sound"); }
+    function toggleSidetone() { _toggleDspFeature("sidetoneEnabled", "sidetoneEnabled", "sidetone", root.tr("Самопрослушивание"), root.tr("Sidetone включен (Post-DSP)"), root.tr("Sidetone выключен"), "hearing", [String(sidetoneLevel)]); }
 
     function setSidetoneLevel(lvl) {
         sidetoneLevel = lvl;
@@ -375,35 +220,23 @@ PluginComponent {
     Connections {
         target: SettingsData
         function onPluginSettingsChanged() {
-            if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"]) {
-                var s = SettingsData.pluginSettings["blacksharkBattery"];
-                if (s.hardwareEqPreset !== undefined && s.hardwareEqPreset !== "" && s.hardwareEqPreset !== root.activePreset) {
-                    root.selectPreset(s.hardwareEqPreset, false);
+            var s = SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"];
+            if (s) {
+                if (s.hardwareEqPreset && s.hardwareEqPreset !== root.activePreset) root.selectPreset(s.hardwareEqPreset, false);
+                var propMap = [
+                    ["bassBoostEnabled", "bassBoostActive"],
+                    ["voiceClarityEnabled", "voiceClarityActive"],
+                    ["soundNormalizationEnabled", "soundNormActive"],
+                    ["spatialAudioEnabled", "spatialActive"],
+                    ["spatialProfile", "spatialProfile"],
+                    ["sidetoneEnabled", "sidetoneEnabled"],
+                    ["sidetoneLevel", "sidetoneLevel"]
+                ];
+                for (var i = 0; i < propMap.length; i++) {
+                    var k = propMap[i][0], p = propMap[i][1];
+                    if (s[k] !== undefined && s[k] !== root[p]) root[p] = s[k];
                 }
-                if (s.bassBoostEnabled !== undefined && s.bassBoostEnabled !== root.bassBoostActive) {
-                    root.bassBoostActive = s.bassBoostEnabled;
-                }
-                if (s.voiceClarityEnabled !== undefined && s.voiceClarityEnabled !== root.voiceClarityActive) {
-                    root.voiceClarityActive = s.voiceClarityEnabled;
-                }
-                if (s.soundNormalizationEnabled !== undefined && s.soundNormalizationEnabled !== root.soundNormActive) {
-                    root.soundNormActive = s.soundNormalizationEnabled;
-                }
-                if (s.spatialAudioEnabled !== undefined && s.spatialAudioEnabled !== root.spatialActive) {
-                    root.spatialActive = s.spatialAudioEnabled;
-                }
-                if (s.spatialProfile && s.spatialProfile !== root.spatialProfile) {
-                    root.spatialProfile = s.spatialProfile;
-                }
-                if (s.sidetoneEnabled !== undefined && s.sidetoneEnabled !== root.sidetoneEnabled) {
-                    root.sidetoneEnabled = s.sidetoneEnabled;
-                }
-                if (s.sidetoneLevel !== undefined && s.sidetoneLevel !== root.sidetoneLevel) {
-                    root.sidetoneLevel = s.sidetoneLevel;
-                }
-                if (s.language !== undefined && s.language !== root._savedLangFromFile) {
-                    root._savedLangFromFile = s.language;
-                }
+                if (s.language !== undefined && s.language !== root._savedLangFromFile) root._savedLangFromFile = s.language;
             }
             root.syncCurrentBandsFromPresetConfig();
             root.loadTraySectionsConfig();
@@ -411,11 +244,8 @@ PluginComponent {
     }
 
     onPluginDataChanged: {
-        if (root.pluginData && root.pluginData.hardwareEqPreset) {
-            var targetPreset = root.pluginData.hardwareEqPreset;
-            if (targetPreset !== root.activePreset) {
-                root.selectPreset(targetPreset, false);
-            }
+        if (root.pluginData && root.pluginData.hardwareEqPreset && root.pluginData.hardwareEqPreset !== root.activePreset) {
+            root.selectPreset(root.pluginData.hardwareEqPreset, false);
         }
         root.syncCurrentBandsFromPresetConfig();
         root.loadTraySectionsConfig();
@@ -427,34 +257,19 @@ PluginComponent {
     property bool livePreview: true
     property bool isEqExpanded: true
 
-    // Presets configuration (Ordering & Visibility)
     readonly property var defaultPresetConfig: [
-        { "id": "AutoEQ (Harman)", "label": "AutoEQ (Harman)", "visible": true },
-        { "id": "flat", "label": "Flat (0 dB)", "visible": true },
-        { "id": "music", "label": "Music", "visible": true },
-        { "id": "game", "label": "Game", "visible": true },
-        { "id": "movie", "label": "Movie", "visible": true },
-        { "id": "FPS (Footsteps)", "label": "FPS (Шаги)", "visible": true }
+        { id: "AutoEQ (Harman)", label: "AutoEQ (Harman)", visible: true, builtin: true, bands: [6, 6, -4, 2, 4, 0, -5, 2, -3, 6], defaultBands: [6, 6, -4, 2, 4, 0, -5, 2, -3, 6] },
+        { id: "flat", label: "Flat (0 dB)", visible: true, builtin: true, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], defaultBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+        { id: "music", label: "Music", visible: true, builtin: true, bands: [4, 2, 0, 0, 1, 2, 3, 4, 3, 2], defaultBands: [4, 2, 0, 0, 1, 2, 3, 4, 3, 2] },
+        { id: "game", label: "Game", visible: true, builtin: true, bands: [-2, -1, 0, 1, 2, 3, 4, 3, 1, 0], defaultBands: [-2, -1, 0, 1, 2, 3, 4, 3, 1, 0] },
+        { id: "movie", label: "Movie", visible: true, builtin: true, bands: [5, 4, 2, 0, 0, 1, 2, 3, 4, 4], defaultBands: [5, 4, 2, 0, 0, 1, 2, 3, 4, 4] },
+        { id: "FPS (Footsteps)", label: "FPS (Шаги)", visible: true, builtin: true, bands: [-2, -2, -1, 0, 1, 2, 4, 5, 2, -1], defaultBands: [-2, -2, -1, 0, 1, 2, 4, 5, 2, -1] }
     ]
-
     readonly property var activePresetConfig: {
-        if (root.pluginData && root.pluginData.presetConfig && Array.isArray(root.pluginData.presetConfig) && root.pluginData.presetConfig.length > 0)
-            return root.pluginData.presetConfig;
-        if (SettingsData.pluginSettings && SettingsData.pluginSettings["blacksharkBattery"] && Array.isArray(SettingsData.pluginSettings["blacksharkBattery"].presetConfig) && SettingsData.pluginSettings["blacksharkBattery"].presetConfig.length > 0)
-            return SettingsData.pluginSettings["blacksharkBattery"].presetConfig;
-        return defaultPresetConfig;
+        var cfg = root._readSetting(root.pluginData, "presetConfig", null);
+        return Array.isArray(cfg) && cfg.length > 0 ? cfg : defaultPresetConfig;
     }
-
-    readonly property var visiblePresets: {
-        var res = [];
-        var cfg = activePresetConfig;
-        for (var i = 0; i < cfg.length; i++) {
-            if (cfg[i].visible !== false) {
-                res.push(cfg[i]);
-            }
-        }
-        return res;
-    }
+    readonly property var visiblePresets: activePresetConfig.filter(function(p) { return p.visible !== false; })
 
     // Fallback properties if UPower is re-enumerating or device has no battery
     property int fallbackLevel: -1
@@ -566,31 +381,90 @@ PluginComponent {
         }
     }
 
-    function isSoftwarePresetActiveInTray(id, label) {
-        var act = (root.activeSoftwarePreset || "").toLowerCase().trim();
-        var idLower = (id || "").toLowerCase().trim();
-        var labelLower = (label || "").toLowerCase().trim();
-        if (act === idLower || act === labelLower) return true;
-        var cleanAct = act.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        var cleanId = idLower.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        var cleanLabel = labelLower.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        if (cleanAct === cleanId || cleanAct === cleanLabel) return true;
+    function _findMatchingBands(cfg, name) {
+        var nameLower = (name || "").toLowerCase().trim();
+        for (var i = 0; i < cfg.length; i++) {
+            var item = cfg[i];
+            if (item && (item.id === name || item.label === name || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    function _isPresetActive(activeVal, id, label, isSw) {
+        var act = _cleanEmoji((activeVal || "").toLowerCase());
+        var idL = _cleanEmoji((id || "").toLowerCase());
+        var lblL = _cleanEmoji((label || "").toLowerCase());
+        if (act === idL || act === lblL) return true;
+        if (!isSw) {
+            if ((act === "flat" || act === "flat (0 db)") && (idL === "flat" || idL === "flat (0 db)")) return true;
+            if ((act === "fps" || act === "fps (footsteps)" || act === "fps (шаги)") && (idL === "fps (footsteps)" || idL === "fps (шаги)" || idL === "fps")) return true;
+        }
         return false;
+    }
+    function _presetIcon(presetId, presetLabel, isSw) {
+        var s = ((presetId || "") + " " + (presetLabel || "")).toLowerCase();
+        if (s.indexOf("autoeq") !== -1 || s.indexOf("harman") !== -1) return "adjust";
+        if (s.indexOf("fps") !== -1 || s.indexOf("footstep") !== -1 || s.indexOf("шаги") !== -1 || (isSw && s.indexOf("spatial") !== -1)) return "directions_walk";
+        if (s.indexOf("game") !== -1 || s.indexOf("игра") !== -1 || (!isSw && s.indexOf("cs") !== -1)) return "sports_esports";
+        if (s.indexOf("movie") !== -1 || s.indexOf("cinema") !== -1 || s.indexOf("кино") !== -1 || s.indexOf("фильм") !== -1 || (isSw && s.indexOf("immersion") !== -1)) return "movie";
+        if (s.indexOf("music") !== -1 || s.indexOf("музык") !== -1 || s.indexOf("vocal") !== -1 || (isSw && s.indexOf("acoustic") !== -1)) return "music_note";
+        if (s.indexOf("bass") !== -1 || s.indexOf("бас") !== -1 || (isSw && s.indexOf("electronic") !== -1)) return "speaker";
+        if (s.indexOf("flat") !== -1) return "linear_scale";
+        return isSw ? "tune" : "equalizer";
+    }
+    function isSoftwarePresetActiveInTray(id, label) { return _isPresetActive(root.activeSoftwarePreset, id, label, true); }
+    function isPresetActiveInTray(id, label) { return _isPresetActive(root.activePreset, id, label, false); }
+    function getPresetIcon(presetId, presetLabel) { return _presetIcon(presetId, presetLabel, false); }
+    function getSoftwarePresetIcon(presetId, presetLabel) { return _presetIcon(presetId, presetLabel, true); }
+
+    function _mergeProfilesJson(cfgList, jsonText, isSw) {
+        if (!jsonText || !jsonText.trim()) return null;
+        var profiles = JSON.parse(jsonText);
+        var changed = false;
+        var copy = cfgList.slice();
+        for (var name in profiles) {
+            if (!Object.prototype.hasOwnProperty.call(profiles, name)) continue;
+            var trimmed = (name || "").trim();
+            if (!trimmed) continue;
+            var entry = profiles[name];
+            var bands = null, preamp = 0.0, param = null;
+            if (Array.isArray(entry) && entry.length === 10) bands = entry.slice();
+            else if (isSw && entry && typeof entry === "object") {
+                if (Array.isArray(entry.bands) && entry.bands.length === 10) bands = entry.bands.slice();
+                if (entry.preamp !== undefined) preamp = Number(entry.preamp);
+                if (Array.isArray(entry.parametric_bands)) param = entry.parametric_bands.slice();
+            }
+            if (!bands) continue;
+            var idx = -1;
+            for (var i = 0; i < copy.length; i++) {
+                if (String(copy[i].id || "").toLowerCase() === trimmed.toLowerCase()) { idx = i; break; }
+            }
+            if (idx === -1) {
+                var np = { id: trimmed, label: trimmed, visible: true, builtin: false, bands: bands.slice(), defaultBands: bands.slice() };
+                if (isSw) { np.preamp = preamp; if (param) np.parametricBands = param; }
+                copy.push(np);
+                changed = true;
+            } else {
+                var ex = copy[idx];
+                var diff = JSON.stringify(ex.bands) !== JSON.stringify(bands) || (isSw && (ex.preamp !== preamp || JSON.stringify(ex.parametricBands) !== JSON.stringify(param)));
+                if (diff) {
+                    var upd = Object.assign({}, ex, { bands: bands.slice(), defaultBands: bands.slice() });
+                    if (isSw) { upd.preamp = preamp; if (param) upd.parametricBands = param; }
+                    copy[idx] = upd;
+                    changed = true;
+                }
+            }
+        }
+        return changed ? copy : null;
     }
 
     function syncCurrentSoftwareBandsFromPresetConfig() {
-        var nameLower = (root.activeSoftwarePreset || "").toLowerCase().trim();
-        for (var i = 0; i < root.activeSoftwarePresetConfig.length; i++) {
-            var item = root.activeSoftwarePresetConfig[i];
-            if (item && (item.id === root.activeSoftwarePreset || item.label === root.activeSoftwarePreset || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.bands && item.bands.length === 10) {
-                    if (JSON.stringify(root.currentSoftwareBands) !== JSON.stringify(item.bands)) {
-                        root.currentSoftwareBands = item.bands.slice();
-                        root.eqCanvasRepaintRequested();
-                    }
-                }
-                break;
-            }
+        var item = _findMatchingBands(root.activeSoftwarePresetConfig, root.activeSoftwarePreset);
+        if (item && item.bands && item.bands.length === 10 && JSON.stringify(root.currentSoftwareBands) !== JSON.stringify(item.bands)) {
+            root.currentSoftwareBands = item.bands.slice();
+            root.eqCanvasRepaintRequested();
         }
     }
 
@@ -600,11 +474,11 @@ PluginComponent {
         root.eqMode = mode;
         root.saveSetting("eqMode", mode);
         Quickshell.execDetached([root.ctlBin, "eq-mode", mode]);
-        if (mode === "software") {
-            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Чип переведён в Flat (0 дБ) • 64-bit EQ активен"), "", "tune");
-        } else {
-            ToastService.showInfo(root.tr("Аппаратный EQ"), root.tr("Активирован DSP гарнитуры (0 мс) • EasyEffects EQ: Обход"), "", "headphones");
-        }
+        ToastService.showInfo(
+            root.tr(mode === "software" ? "Студийный EQ" : "Аппаратный EQ"),
+            root.tr(mode === "software" ? "Чип переведён в Flat (0 дБ) • 64-bit EQ активен" : "Активирован DSP гарнитуры (0 мс) • EasyEffects EQ: Обход"),
+            "", mode === "software" ? "tune" : "headphones"
+        );
         root.eqCanvasRepaintRequested();
     }
 
@@ -616,155 +490,67 @@ PluginComponent {
             root.saveSetting("softwareEqPreset", name);
             ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Активирован пресет: {name}", { name: root.tr(name) }), "", "tune");
         }
-
-        var foundBands = null;
-        var nameLower = (name || "").toLowerCase().trim();
-        for (var i = 0; i < root.activeSoftwarePresetConfig.length; i++) {
-            var item = root.activeSoftwarePresetConfig[i];
-            if (item && (item.id === name || item.label === name || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.bands && item.bands.length === 10) {
-                    foundBands = item.bands;
-                }
-                break;
-            }
-        }
-
-        if (foundBands) {
-            root.currentSoftwareBands = foundBands.slice();
+        var item = _findMatchingBands(root.activeSoftwarePresetConfig, name);
+        if (item && item.bands && item.bands.length === 10) {
+            root.currentSoftwareBands = item.bands.slice();
             root.eqCanvasRepaintRequested();
         }
     }
 
-    function applyCurrentSoftwareBands() {
-        var targetName = root.activeSoftwarePreset || "Custom";
-        var bandsCopy = root.currentSoftwareBands.slice();
-        var bandsStr = bandsCopy.join(" ");
-
-        Quickshell.execDetached([root.ctlBin, "software-eq-save", targetName, bandsStr]);
-
-        var cfg = root.activeSoftwarePresetConfig.slice();
-        var found = false;
-        var nameLower = targetName.toLowerCase().trim();
-        for (var i = 0; i < cfg.length; i++) {
-            var item = Object.assign({}, cfg[i]);
-            var itemId = String(item.id || "").toLowerCase().trim();
-            var itemLabel = String(item.label || "").toLowerCase().trim();
-            if (itemId === nameLower || itemLabel === nameLower) {
-                item.bands = bandsCopy.slice();
-                cfg[i] = item;
-                found = true;
-                break;
-            }
+    function _applyCurrentBandsShared(isSw) {
+        var targetName = (isSw ? root.activeSoftwarePreset : root.activePreset) || "Custom";
+        var bandsCopy = (isSw ? root.currentSoftwareBands : root.currentBands).slice();
+        Quickshell.execDetached([root.ctlBin, isSw ? "software-eq-save" : "eq-save", targetName, bandsCopy.join(" ")]);
+        var cfg = (isSw ? root.activeSoftwarePresetConfig : root.activePresetConfig).slice();
+        var item = _findMatchingBands(cfg, targetName);
+        if (item) {
+            var idx = cfg.indexOf(item);
+            cfg[idx] = Object.assign({}, item, { bands: bandsCopy.slice() });
+        } else {
+            cfg.push({ id: targetName, label: targetName, visible: true, builtin: false, bands: bandsCopy.slice(), defaultBands: bandsCopy.slice() });
         }
-        if (!found) {
-            cfg.push({
-                "id": targetName,
-                "label": targetName,
-                "visible": true,
-                "builtin": false,
-                "bands": bandsCopy.slice(),
-                "defaultBands": bandsCopy.slice()
-            });
-        }
-        SettingsData.setPluginSetting("blacksharkBattery", "softwarePresetConfig", cfg);
-        SettingsData.setPluginSetting("blacksharkBattery", "softwareEqPreset", targetName);
-        if (root.pluginService && root.pluginService.savePluginData) {
-            root.pluginService.savePluginData("blacksharkBattery", "softwarePresetConfig", cfg);
-            root.pluginService.savePluginData("blacksharkBattery", "softwareEqPreset", targetName);
-        } else if (PluginService && PluginService.savePluginData) {
-            PluginService.savePluginData("blacksharkBattery", "softwarePresetConfig", cfg);
-            PluginService.savePluginData("blacksharkBattery", "softwareEqPreset", targetName);
-        }
-        ToastService.showInfo(root.tr("Студийный EQ сохранен"), root.tr("Пресет «{name}» сохранен в EasyEffects", { name: root.tr(targetName) }), "", "check");
+        root.saveSetting(isSw ? "softwarePresetConfig" : "presetConfig", cfg);
+        root.saveSetting(isSw ? "softwareEqPreset" : "hardwareEqPreset", targetName);
+        ToastService.showInfo(
+            root.tr(isSw ? "Студийный EQ сохранен" : "Эквалайзер сохранен"),
+            root.tr(isSw ? "Пресет «{name}» сохранен в EasyEffects" : "Пресет «{name}» сохранен в памяти гарнитуры", { name: root.tr(targetName) }),
+            "", "check"
+        );
     }
 
-    function resetSoftwareBandsToPresetDefault() {
-        var def = null;
-        var nameLower = (root.activeSoftwarePreset || "").toLowerCase().trim();
-        for (var i = 0; i < root.activeSoftwarePresetConfig.length; i++) {
-            var item = root.activeSoftwarePresetConfig[i];
-            if (item && (item.id === root.activeSoftwarePreset || item.label === root.activeSoftwarePreset || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.defaultBands && item.defaultBands.length === 10) {
-                    def = item.defaultBands.slice();
-                }
-                break;
-            }
-        }
-        if (!def) {
-            def = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-        }
-        root.currentSoftwareBands = def.slice();
-        if (root.livePreview && root.eqMode === "software") {
-            var cmd = [root.ctlBin, "software-eq-custom"].concat(def.map(String));
-            Quickshell.execDetached(cmd);
+    function applyCurrentSoftwareBands() { _applyCurrentBandsShared(true); }
+    function applyCurrentBands() { _applyCurrentBandsShared(false); }
+
+    function _resetBandsShared(isSw) {
+        var item = _findMatchingBands(isSw ? root.activeSoftwarePresetConfig : root.activePresetConfig, isSw ? root.activeSoftwarePreset : root.activePreset);
+        var def = (item && item.defaultBands && item.defaultBands.length === 10) ? item.defaultBands.slice() : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        if (isSw) root.currentSoftwareBands = def.slice();
+        else root.currentBands = def.slice();
+        if (root.livePreview && (!isSw || root.eqMode === "software")) {
+            Quickshell.execDetached([root.ctlBin, isSw ? "software-eq-custom" : "eq-custom"].concat(def.map(String)));
         }
         root.eqCanvasRepaintRequested();
-        ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Сброшено к исходным значениям пресета"), "", "restore");
+        ToastService.showInfo(root.tr(isSw ? "Студийный EQ" : "Эквалайзер"), root.tr("Сброшено к исходным значениям пресета"), "", "restore");
     }
+
+    function resetSoftwareBandsToPresetDefault() { _resetBandsShared(true); }
+    function resetBandsToPresetDefault() { _resetBandsShared(false); }
+    function resetBandsToZero() { resetBandsToPresetDefault(); }
 
     function setSoftwareBand(index, db) {
         if (index < 0 || index >= 10) return;
-        var clamped = Math.round(Math.max(-15.0, Math.min(15.0, Number(db))) * 2) / 2.0;
         var newBands = root.currentSoftwareBands.slice();
-        newBands[index] = clamped;
+        newBands[index] = Math.round(Math.max(-15.0, Math.min(15.0, Number(db))) * 2) / 2.0;
         root.currentSoftwareBands = newBands;
-        if (root.livePreview && root.eqMode === "software") {
-            softwareLivePreviewDebounceTimer.restart();
-        }
+        if (root.livePreview && root.eqMode === "software") softwareLivePreviewDebounceTimer.restart();
         root.eqCanvasRepaintRequested();
     }
 
-    function isPresetActiveInTray(id, label) {
-        var act = (root.activePreset || "").toLowerCase().trim();
-        var idLower = (id || "").toLowerCase().trim();
-        var labelLower = (label || "").toLowerCase().trim();
-        if (act === idLower || act === labelLower) return true;
-        var cleanAct = act.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        var cleanId = idLower.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        var cleanLabel = labelLower.replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
-        if (cleanAct === cleanId || cleanAct === cleanLabel) return true;
-        if ((cleanAct === "flat" || cleanAct === "flat (0 db)") && (cleanId === "flat" || cleanId === "flat (0 db)")) return true;
-        if ((cleanAct === "fps" || cleanAct === "fps (footsteps)" || cleanAct === "fps (шаги)") && (cleanId === "fps (footsteps)" || cleanId === "fps (шаги)" || cleanId === "fps")) return true;
-        return false;
-    }
-
-    function getPresetIcon(presetId, presetLabel) {
-        var s = ((presetId || "") + " " + (presetLabel || "")).toLowerCase();
-        if (s.indexOf("autoeq") !== -1 || s.indexOf("harman") !== -1) return "adjust";
-        if (s.indexOf("fps") !== -1 || s.indexOf("footstep") !== -1 || s.indexOf("шаги") !== -1) return "directions_walk";
-        if (s.indexOf("game") !== -1 || s.indexOf("игра") !== -1 || s.indexOf("cs") !== -1) return "sports_esports";
-        if (s.indexOf("movie") !== -1 || s.indexOf("cinema") !== -1 || s.indexOf("кино") !== -1 || s.indexOf("фильм") !== -1) return "movie";
-        if (s.indexOf("music") !== -1 || s.indexOf("музык") !== -1 || s.indexOf("vocal") !== -1) return "music_note";
-        if (s.indexOf("bass") !== -1 || s.indexOf("бас") !== -1) return "speaker";
-        if (s.indexOf("flat") !== -1) return "linear_scale";
-        return "equalizer";
-    }
-
-    function getSoftwarePresetIcon(presetId, presetLabel) {
-        var s = ((presetId || "") + " " + (presetLabel || "")).toLowerCase();
-        if (s.indexOf("autoeq") !== -1 || s.indexOf("harman") !== -1) return "adjust";
-        if (s.indexOf("fps") !== -1 || s.indexOf("footstep") !== -1 || s.indexOf("шаги") !== -1 || s.indexOf("spatial") !== -1) return "directions_walk";
-        if (s.indexOf("game") !== -1 || s.indexOf("игра") !== -1) return "sports_esports";
-        if (s.indexOf("movie") !== -1 || s.indexOf("cinema") !== -1 || s.indexOf("immersion") !== -1 || s.indexOf("кино") !== -1) return "movie";
-        if (s.indexOf("music") !== -1 || s.indexOf("vocal") !== -1 || s.indexOf("acoustic") !== -1) return "music_note";
-        if (s.indexOf("bass") !== -1 || s.indexOf("electronic") !== -1) return "speaker";
-        if (s.indexOf("flat") !== -1) return "linear_scale";
-        return "tune";
-    }
-
     function syncCurrentBandsFromPresetConfig() {
-        var nameLower = (root.activePreset || "").toLowerCase().trim();
-        for (var i = 0; i < root.activePresetConfig.length; i++) {
-            var item = root.activePresetConfig[i];
-            if (item && (item.id === root.activePreset || item.label === root.activePreset || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.bands && item.bands.length === 10) {
-                    if (JSON.stringify(root.currentBands) !== JSON.stringify(item.bands)) {
-                        root.currentBands = item.bands.slice();
-                        root.eqCanvasRepaintRequested();
-                    }
-                }
-                break;
-            }
+        var item = _findMatchingBands(root.activePresetConfig, root.activePreset);
+        if (item && item.bands && item.bands.length === 10 && JSON.stringify(root.currentBands) !== JSON.stringify(item.bands)) {
+            root.currentBands = item.bands.slice();
+            root.eqCanvasRepaintRequested();
         }
     }
 
@@ -776,21 +562,10 @@ PluginComponent {
             root.saveSetting("hardwareEqPreset", name);
             ToastService.showInfo(root.tr("Эквалайзер (DSP)"), root.tr("Активирован пресет: {name}", { name: root.tr(name) }), "", "tune");
         }
-
-        var foundBands = null;
+        var item = _findMatchingBands(root.activePresetConfig, name);
         var nameLower = (name || "").toLowerCase().trim();
-        for (var i = 0; i < root.activePresetConfig.length; i++) {
-            var item = root.activePresetConfig[i];
-            if (item && (item.id === name || item.label === name || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.bands && item.bands.length === 10) {
-                    foundBands = item.bands;
-                }
-                break;
-            }
-        }
-
-        if (foundBands) {
-            root.currentBands = foundBands.slice();
+        if (item && item.bands && item.bands.length === 10) {
+            root.currentBands = item.bands.slice();
             root.eqCanvasRepaintRequested();
         } else if (nameLower === "flat" || nameLower === "flat (0 db)") {
             root.currentBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -800,105 +575,20 @@ PluginComponent {
         }
     }
 
-    function applyCurrentBands() {
-        var targetName = root.activePreset || "Custom";
-        var bandsCopy = root.currentBands.slice();
-        var bandsStr = bandsCopy.join(" ");
-
-        Quickshell.execDetached([root.ctlBin, "eq-save", targetName, bandsStr]);
-
-        var cfg = root.activePresetConfig.slice();
-        var found = false;
-        var nameLower = targetName.toLowerCase().trim();
-        for (var i = 0; i < cfg.length; i++) {
-            var item = Object.assign({}, cfg[i]);
-            var itemId = String(item.id || "").toLowerCase().trim();
-            var itemLabel = String(item.label || "").toLowerCase().trim();
-            if (itemId === nameLower || itemLabel === nameLower || (nameLower === "flat" && itemId === "flat")) {
-                item.bands = bandsCopy.slice();
-                cfg[i] = item;
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            cfg.push({
-                "id": targetName,
-                "label": targetName,
-                "visible": true,
-                "builtin": false,
-                "bands": bandsCopy.slice(),
-                "defaultBands": bandsCopy.slice()
-            });
-        }
-        SettingsData.setPluginSetting("blacksharkBattery", "presetConfig", cfg);
-        SettingsData.setPluginSetting("blacksharkBattery", "hardwareEqPreset", targetName);
-        if (root.pluginService && root.pluginService.savePluginData) {
-            root.pluginService.savePluginData("blacksharkBattery", "presetConfig", cfg);
-            root.pluginService.savePluginData("blacksharkBattery", "hardwareEqPreset", targetName);
-        } else if (PluginService && PluginService.savePluginData) {
-            PluginService.savePluginData("blacksharkBattery", "presetConfig", cfg);
-            PluginService.savePluginData("blacksharkBattery", "hardwareEqPreset", targetName);
-        }
-        ToastService.showInfo(root.tr("Эквалайзер сохранен"), root.tr("Пресет «{name}» сохранен в памяти гарнитуры", { name: root.tr(targetName) }), "", "check");
-    }
-
-    function resetBandsToPresetDefault() {
-        var def = null;
-        var nameLower = (root.activePreset || "").toLowerCase().trim();
-        for (var i = 0; i < root.activePresetConfig.length; i++) {
-            var item = root.activePresetConfig[i];
-            if (item && (item.id === root.activePreset || item.label === root.activePreset || String(item.id).toLowerCase() === nameLower || String(item.label).toLowerCase() === nameLower)) {
-                if (item.defaultBands && item.defaultBands.length === 10) {
-                    def = item.defaultBands.slice();
-                }
-                break;
-            }
-        }
-        if (!def) {
-            def = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        }
-        root.currentBands = def.slice();
-        if (root.livePreview) {
-            var cmd = [root.ctlBin, "eq-custom"].concat(def.map(String));
-            Quickshell.execDetached(cmd);
-        }
-        root.eqCanvasRepaintRequested();
-        ToastService.showInfo(root.tr("Эквалайзер"), root.tr("Сброшено к исходным значениям пресета"), "", "restore");
-    }
-
-    function resetBandsToZero() {
-        resetBandsToPresetDefault();
-    }
-
-    function openImportFileDialog() {
-        importDialogProc.running = true;
-    }
+    function openImportFileDialog() { importDialogProc.running = true; }
 
     Timer {
         id: livePreviewDebounceTimer
         interval: 120
         repeat: false
-        onTriggered: {
-            var cmd = [root.ctlBin, "eq-custom"];
-            for (var i = 0; i < 10; i++) {
-                cmd.push(String(root.currentBands[i]));
-            }
-            Quickshell.execDetached(cmd);
-        }
+        onTriggered: Quickshell.execDetached([root.ctlBin, "eq-custom"].concat(root.currentBands.map(String)))
     }
 
     Timer {
         id: softwareLivePreviewDebounceTimer
         interval: 120
         repeat: false
-        onTriggered: {
-            var cmd = [root.ctlBin, "software-eq-custom"];
-            for (var i = 0; i < 10; i++) {
-                cmd.push(String(root.currentSoftwareBands[i]));
-            }
-            Quickshell.execDetached(cmd);
-        }
+        onTriggered: Quickshell.execDetached([root.ctlBin, "software-eq-custom"].concat(root.currentSoftwareBands.map(String)))
     }
 
     Process {
@@ -907,19 +597,14 @@ PluginComponent {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var out = (text || "").trim();
-                    var s = out.indexOf("{");
-                    var e = out.lastIndexOf("}");
-                    if (s !== -1 && e > s) {
-                        var res = JSON.parse(out.substring(s, e + 1));
-                        if (res.success && res.imported && res.imported.length > 0) {
-                            ToastService.showInfo(root.tr("Аппаратный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
-                            refreshStatusProc.running = true;
-                        } else if (res.error_code === "no_file_dialog_tool") {
-                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
-                        }
+                    var res = root._extractProcJson(text);
+                    if (res && res.success && res.imported && res.imported.length > 0) {
+                        ToastService.showInfo(root.tr("Аппаратный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
+                        refreshStatusProc.running = true;
+                    } else if (res && res.error_code === "no_file_dialog_tool") {
+                        ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                     }
-                } catch (e) {}
+                } catch (_) {}
             }
         }
     }
@@ -930,47 +615,35 @@ PluginComponent {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var out = (text || "").trim();
-                    var s = out.indexOf("{");
-                    var e = out.lastIndexOf("}");
-                    if (s !== -1 && e > s) {
-                        var res = JSON.parse(out.substring(s, e + 1));
-                        if (res.success && res.imported && res.imported.length > 0) {
-                            var cfg = root.activeSoftwarePresetConfig.slice();
-                            for (var i = 0; i < res.imported.length; i++) {
-                                var imp = res.imported[i];
-                                var found = false;
-                                for (var j = 0; j < cfg.length; j++) {
-                                    if (cfg[j].id.toLowerCase() === imp.name.toLowerCase()) {
-                                        found = true;
-                                        cfg[j] = Object.assign({}, cfg[j], {
-                                            "bands": imp.bands,
-                                            "defaultBands": imp.bands.slice()
-                                        });
-                                        break;
-                                    }
-                                }
-                                if (!found) {
-                                    cfg.push({
-                                        "id": imp.name,
-                                        "label": imp.name,
-                                        "visible": true,
-                                        "builtin": false,
-                                        "bands": imp.bands,
-                                        "defaultBands": imp.bands.slice()
-                                    });
+                    var res = root._extractProcJson(text);
+                    if (res && res.success && res.imported && res.imported.length > 0) {
+                        var copy = root.activeSoftwarePresetConfig.slice();
+                        for (var i = 0; i < res.imported.length; i++) {
+                            var imp = res.imported[i];
+                            var found = false;
+                            for (var j = 0; j < copy.length; j++) {
+                                if (String(copy[j].id || "").toLowerCase() === imp.name.toLowerCase()) {
+                                    found = true;
+                                    var upd = Object.assign({}, copy[j], { bands: imp.bands.slice(), defaultBands: imp.bands.slice(), preamp: imp.preamp !== undefined ? imp.preamp : (copy[j].preamp || 0.0) });
+                                    if (imp.parametric_bands) upd.parametricBands = imp.parametric_bands.slice();
+                                    copy[j] = upd;
+                                    break;
                                 }
                             }
-                            root.saveSetting("softwarePresetConfig", cfg);
-                            var lastName = res.imported[res.imported.length - 1].name;
-                            root.selectSoftwarePreset(lastName);
-                            ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
-                            refreshStatusProc.running = true;
-                        } else if (res.error_code === "no_file_dialog_tool") {
-                            ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
+                            if (!found) {
+                                var entry = { id: imp.name, label: imp.name, visible: true, builtin: false, bands: imp.bands.slice(), defaultBands: imp.bands.slice(), preamp: imp.preamp !== undefined ? imp.preamp : 0.0 };
+                                if (imp.parametric_bands) entry.parametricBands = imp.parametric_bands.slice();
+                                copy.push(entry);
+                            }
                         }
+                        root.saveSetting("softwarePresetConfig", copy);
+                        root.selectSoftwarePreset(res.imported[res.imported.length - 1].name);
+                        ToastService.showInfo(root.tr("Студийный EQ"), root.tr("Успешно добавлено профилей: {count}", { count: res.imported.length }), "", "file_download_done");
+                        refreshStatusProc.running = true;
+                    } else if (res && res.error_code === "no_file_dialog_tool") {
+                        ToastService.showWarning(root.tr("Выбор файла недоступен"), root.tr("Установите zenity, kdialog или PySide6 для диалога импорта"), "", "warning");
                     }
-                } catch (e) {}
+                } catch (_) {}
             }
         }
     }
@@ -986,7 +659,7 @@ PluginComponent {
                         root.currentBands = profiles[root.activePreset].slice();
                         root.eqCanvasRepaintRequested();
                     }
-                } catch (e) {}
+                } catch (_) {}
             }
         }
     }
@@ -994,173 +667,56 @@ PluginComponent {
     function saveSetting(key, val) {
         if (!key) return;
         SettingsData.setPluginSetting("blacksharkBattery", key, val);
-        if (root.pluginService && root.pluginService.savePluginData) {
-            root.pluginService.savePluginData("blacksharkBattery", key, val);
-        } else if (typeof PluginService !== "undefined" && PluginService && PluginService.savePluginData) {
-            PluginService.savePluginData("blacksharkBattery", key, val);
-        }
+        var svc = root.pluginService || (typeof PluginService !== "undefined" ? PluginService : null);
+        if (svc && svc.savePluginData) svc.savePluginData("blacksharkBattery", key, val);
     }
 
-    FileView {
+    WatchedFile {
         id: eqModeWatcher
         path: root.configDir + "/eq_mode.json"
-        watchChanges: true
-        onFileChanged: eqModeReloadTimer.restart()
         onLoaded: {
-            try {
-                var em = JSON.parse(eqModeWatcher.text() || "{}");
-                if (em.mode && em.mode !== root.eqMode) {
-                    root.eqMode = em.mode;
-                    root.saveSetting("eqMode", em.mode);
-                }
-                if (em.software_preset && em.software_preset !== root.activeSoftwarePreset) {
-                    root.activeSoftwarePreset = em.software_preset;
-                    root.saveSetting("softwareEqPreset", em.software_preset);
-                    root.syncCurrentSoftwareBandsFromPresetConfig();
-                }
-                if (em.hardware_preset && em.hardware_preset !== root.activePreset) {
-                    root.activePreset = em.hardware_preset;
-                    root.saveSetting("hardwareEqPreset", em.hardware_preset);
-                    root.syncCurrentBandsFromPresetConfig();
-                }
-                root.eqCanvasRepaintRequested();
-            } catch(e) {}
+            var em = root._readWatcherJson(eqModeWatcher);
+            if (em.mode && em.mode !== root.eqMode) { root.eqMode = em.mode; root.saveSetting("eqMode", em.mode); }
+            if (em.software_preset && em.software_preset !== root.activeSoftwarePreset) {
+                root.activeSoftwarePreset = em.software_preset;
+                root.saveSetting("softwareEqPreset", em.software_preset);
+                root.syncCurrentSoftwareBandsFromPresetConfig();
+            }
+            if (em.hardware_preset && em.hardware_preset !== root.activePreset) {
+                root.activePreset = em.hardware_preset;
+                root.saveSetting("hardwareEqPreset", em.hardware_preset);
+                root.syncCurrentBandsFromPresetConfig();
+            }
+            root.eqCanvasRepaintRequested();
         }
     }
-    Timer { id: eqModeReloadTimer; interval: 100; repeat: false; onTriggered: eqModeWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: eqProfilesWatcher
         path: root.configDir + "/eq_profiles.json"
-        watchChanges: true
-        onFileChanged: eqProfilesReloadTimer.restart()
         onLoaded: {
             try {
-                var profiles = JSON.parse(eqProfilesWatcher.text() || "{}");
-                var cfg = root.activePresetConfig.slice();
-                var changed = false;
-                for (var name in profiles) {
-                    if (!profiles.hasOwnProperty(name)) continue;
-                    var trimmed = (name || "").trim();
-                    var entry = profiles[name];
-                    if (!trimmed || !Array.isArray(entry) || entry.length !== 10) continue;
-                    var found = false;
-                    for (var i = 0; i < cfg.length; i++) {
-                        if (String(cfg[i].id || "").toLowerCase() === trimmed.toLowerCase()) {
-                            found = true;
-                            if (JSON.stringify(cfg[i].bands) !== JSON.stringify(entry)) {
-                                cfg[i] = Object.assign({}, cfg[i], {
-                                    "bands": entry.slice(),
-                                    "defaultBands": entry.slice()
-                                });
-                                changed = true;
-                            }
-                            break;
-                        }
-                    }
-                    if (!found) {
-                        cfg.push({
-                            "id": trimmed,
-                            "label": trimmed,
-                            "visible": true,
-                            "builtin": false,
-                            "bands": entry.slice(),
-                            "defaultBands": entry.slice()
-                        });
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    root.saveSetting("presetConfig", cfg);
-                }
+                var next = root._mergeProfilesJson(root.activePresetConfig, eqProfilesWatcher.text(), false);
+                if (next) root.saveSetting("presetConfig", next);
                 root.syncCurrentBandsFromPresetConfig();
-            } catch(e) {}
+            } catch (_) {}
         }
     }
-    Timer { id: eqProfilesReloadTimer; interval: 100; repeat: false; onTriggered: eqProfilesWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: softwareProfilesWatcher
         path: root.configDir + "/software_eq_profiles.json"
-        watchChanges: true
-        onFileChanged: softwareProfilesReloadTimer.restart()
         onLoaded: {
             try {
-                var profiles = JSON.parse(softwareProfilesWatcher.text() || "{}");
-                var cfg = root.activeSoftwarePresetConfig.slice();
-                var changed = false;
-                for (var name in profiles) {
-                    if (!profiles.hasOwnProperty(name)) continue;
-                    var trimmed = (name || "").trim();
-                    if (!trimmed) continue;
-
-                    var entry = profiles[name];
-                    var profBands = null;
-                    var profPreamp = 0.0;
-                    var profParametric = null;
-                    if (Array.isArray(entry) && entry.length === 10) {
-                        profBands = entry.slice();
-                    } else if (entry && typeof entry === "object") {
-                        if (Array.isArray(entry.bands) && entry.bands.length === 10) {
-                            profBands = entry.bands.slice();
-                        }
-                        if (entry.preamp !== undefined) {
-                            profPreamp = Number(entry.preamp);
-                        }
-                        if (Array.isArray(entry.parametric_bands)) {
-                            profParametric = entry.parametric_bands.slice();
-                        }
-                    }
-                    if (!profBands) continue;
-
-                    var found = false;
-                    for (var i = 0; i < cfg.length; i++) {
-                        if (cfg[i].id.toLowerCase() === trimmed.toLowerCase()) {
-                            found = true;
-                            var bandsDiffer = JSON.stringify(cfg[i].bands) !== JSON.stringify(profBands);
-                            var preampDiffer = cfg[i].preamp !== profPreamp;
-                            var paramDiffer = JSON.stringify(cfg[i].parametricBands) !== JSON.stringify(profParametric);
-                            if (bandsDiffer || preampDiffer || paramDiffer) {
-                                var updated = Object.assign({}, cfg[i], {
-                                    "bands": profBands.slice(),
-                                    "defaultBands": profBands.slice(),
-                                    "preamp": profPreamp
-                                });
-                                if (profParametric) updated.parametricBands = profParametric.slice();
-                                cfg[i] = updated;
-                                changed = true;
-                            }
-                            break;
-                        }
-                    }
-                    if (!found) {
-                        var newSwPreset = {
-                            "id": trimmed,
-                            "label": trimmed,
-                            "visible": true,
-                            "builtin": false,
-                            "bands": profBands.slice(),
-                            "defaultBands": profBands.slice(),
-                            "preamp": profPreamp
-                        };
-                        if (profParametric) newSwPreset.parametricBands = profParametric.slice();
-                        cfg.push(newSwPreset);
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    root.saveSetting("softwarePresetConfig", cfg);
-                }
-            } catch(e) {}
+                var next = root._mergeProfilesJson(root.activeSoftwarePresetConfig, softwareProfilesWatcher.text(), true);
+                if (next) root.saveSetting("softwarePresetConfig", next);
+            } catch (_) {}
         }
     }
-    Timer { id: softwareProfilesReloadTimer; interval: 100; repeat: false; onTriggered: softwareProfilesWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: activePresetWatcher
         path: root.configDir + "/active_preset.txt"
-        watchChanges: true
-        onFileChanged: activePresetReloadTimer.restart()
         onLoaded: {
             var txt = (activePresetWatcher.text() || "").trim();
             if (txt && root.activePreset !== txt) {
@@ -1170,117 +726,64 @@ PluginComponent {
             }
         }
     }
-    Timer { id: activePresetReloadTimer; interval: 100; repeat: false; onTriggered: activePresetWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: spatialWatcher
         path: root.configDir + "/spatial.json"
-        watchChanges: true
-        onFileChanged: spatialReloadTimer.restart()
         onLoaded: {
-            try {
-                var sp = JSON.parse(spatialWatcher.text() || "{}");
-                if (sp.enabled !== undefined && root.spatialActive !== sp.enabled) {
-                    root.spatialActive = sp.enabled;
-                    root.saveSetting("spatialAudioEnabled", sp.enabled);
-                }
-                if (sp.profile && root.spatialProfile !== sp.profile) {
-                    root.spatialProfile = sp.profile;
-                    root.saveSetting("spatialProfile", sp.profile);
-                }
-            } catch(e) {}
+            var sp = root._readWatcherJson(spatialWatcher);
+            if (sp.enabled !== undefined && root.spatialActive !== sp.enabled) { root.spatialActive = sp.enabled; root.saveSetting("spatialAudioEnabled", sp.enabled); }
+            if (sp.profile && root.spatialProfile !== sp.profile) { root.spatialProfile = sp.profile; root.saveSetting("spatialProfile", sp.profile); }
         }
     }
-    Timer { id: spatialReloadTimer; interval: 100; repeat: false; onTriggered: spatialWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: bassBoostWatcher
         path: root.configDir + "/bass_boost.json"
-        watchChanges: true
-        onFileChanged: bassBoostReloadTimer.restart()
         onLoaded: {
-            try {
-                var bb = JSON.parse(bassBoostWatcher.text() || "{}");
-                if (bb.enabled !== undefined && root.bassBoostActive !== bb.enabled) {
-                    root.bassBoostActive = bb.enabled;
-                    root.saveSetting("bassBoostEnabled", bb.enabled);
-                }
-            } catch(e) {}
+            var bb = root._readWatcherJson(bassBoostWatcher);
+            if (bb.enabled !== undefined && root.bassBoostActive !== bb.enabled) { root.bassBoostActive = bb.enabled; root.saveSetting("bassBoostEnabled", bb.enabled); }
         }
     }
-    Timer { id: bassBoostReloadTimer; interval: 100; repeat: false; onTriggered: bassBoostWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: voiceClarityWatcher
         path: root.configDir + "/voice_clarity.json"
-        watchChanges: true
-        onFileChanged: voiceClarityReloadTimer.restart()
         onLoaded: {
-            try {
-                var vc = JSON.parse(voiceClarityWatcher.text() || "{}");
-                if (vc.enabled !== undefined && root.voiceClarityActive !== vc.enabled) {
-                    root.voiceClarityActive = vc.enabled;
-                    root.saveSetting("voiceClarityEnabled", vc.enabled);
-                }
-            } catch(e) {}
+            var vc = root._readWatcherJson(voiceClarityWatcher);
+            if (vc.enabled !== undefined && root.voiceClarityActive !== vc.enabled) { root.voiceClarityActive = vc.enabled; root.saveSetting("voiceClarityEnabled", vc.enabled); }
         }
     }
-    Timer { id: voiceClarityReloadTimer; interval: 100; repeat: false; onTriggered: voiceClarityWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: soundNormWatcher
         path: root.configDir + "/sound_normalization.json"
-        watchChanges: true
-        onFileChanged: soundNormReloadTimer.restart()
         onLoaded: {
-            try {
-                var sn = JSON.parse(soundNormWatcher.text() || "{}");
-                if (sn.enabled !== undefined && root.soundNormActive !== sn.enabled) {
-                    root.soundNormActive = sn.enabled;
-                    root.saveSetting("soundNormalizationEnabled", sn.enabled);
-                }
-            } catch(e) {}
+            var sn = root._readWatcherJson(soundNormWatcher);
+            if (sn.enabled !== undefined && root.soundNormActive !== sn.enabled) { root.soundNormActive = sn.enabled; root.saveSetting("soundNormalizationEnabled", sn.enabled); }
         }
     }
-    Timer { id: soundNormReloadTimer; interval: 100; repeat: false; onTriggered: soundNormWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: sidetoneWatcher
         path: root.configDir + "/sidetone.json"
-        watchChanges: true
-        onFileChanged: sidetoneReloadTimer.restart()
         onLoaded: {
-            try {
-                var st = JSON.parse(sidetoneWatcher.text() || "{}");
-                if (st.enabled !== undefined && root.sidetoneEnabled !== st.enabled) {
-                    root.sidetoneEnabled = st.enabled;
-                    root.saveSetting("sidetoneEnabled", st.enabled);
-                }
-                if (st.level !== undefined && root.sidetoneLevel !== st.level) {
-                    root.sidetoneLevel = st.level;
-                    root.saveSetting("sidetoneLevel", st.level);
-                }
-            } catch(e) {}
+            var st = root._readWatcherJson(sidetoneWatcher);
+            if (st.enabled !== undefined && root.sidetoneEnabled !== st.enabled) { root.sidetoneEnabled = st.enabled; root.saveSetting("sidetoneEnabled", st.enabled); }
+            if (st.level !== undefined && root.sidetoneLevel !== st.level) { root.sidetoneLevel = st.level; root.saveSetting("sidetoneLevel", st.level); }
         }
     }
-    Timer { id: sidetoneReloadTimer; interval: 100; repeat: false; onTriggered: sidetoneWatcher.reload() }
 
-    FileView {
+    WatchedFile {
         id: audioTargetWatcher
         path: root.configDir + "/audio_target.json"
-        watchChanges: true
-        onFileChanged: audioTargetReloadTimer.restart()
+        debounceMs: 150
+        onFileChanged: { audioTargetWatcher.reload(); refreshStatusProc.running = true; }
         onLoaded: {
-            try {
-                var at = JSON.parse(audioTargetWatcher.text() || "{}");
-                if (at.sink !== undefined && at.sink !== root.targetAudioSink) {
-                    root.targetAudioSink = at.sink;
-                    refreshStatusProc.running = true;
-                }
-            } catch(e) {}
+            var at = root._readWatcherJson(audioTargetWatcher);
+            if (at.sink !== undefined && at.sink !== root.targetAudioSink) { root.targetAudioSink = at.sink; refreshStatusProc.running = true; }
         }
     }
-    Timer { id: audioTargetReloadTimer; interval: 150; repeat: false; onTriggered: { audioTargetWatcher.reload(); refreshStatusProc.running = true; } }
 
     // Refresh hardware state from blackshark-ctl
     Process {
@@ -2152,36 +1655,28 @@ PluginComponent {
 
                     Loader {
                         id: eqCurveLoader
+                        readonly property bool isHw: (root.hasHwEq && root.eqMode === "hardware")
                         width: parent.width
                         height: 120
                         active: root.isEqExpanded
                         source: Qt.resolvedUrl("EqCurveEditor.qml")
-
-                        readonly property bool isHw: (root.hasHwEq && root.eqMode === "hardware")
-
                         Binding { target: eqCurveLoader.item; property: "showBackground"; value: false; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "topY"; value: 18; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "trackHeight"; value: 74; when: eqCurveLoader.status === Loader.Ready }
-                        Binding { target: eqCurveLoader.item; property: "repaintEnabled"; value: root.isEqExpanded; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "minDb"; value: eqCurveLoader.isHw ? root.hwEqMin : -15.0; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "maxDb"; value: eqCurveLoader.isHw ? root.hwEqMax : 15.0; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "integerMode"; value: eqCurveLoader.isHw; when: eqCurveLoader.status === Loader.Ready }
+                        Binding { target: eqCurveLoader.item; property: "repaintEnabled"; value: root.isEqExpanded; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "bands"; value: eqCurveLoader.isHw ? root.currentBands : root.currentSoftwareBands; when: eqCurveLoader.status === Loader.Ready }
                         Binding { target: eqCurveLoader.item; property: "freqLabels"; value: root.bandFreqs; when: eqCurveLoader.status === Loader.Ready }
-
                         Connections {
                             target: eqCurveLoader.item
                             ignoreUnknownSignals: true
-                            function onBandEdited(bandIndex, dbVal) {
-                                root.setBand(bandIndex, dbVal);
-                            }
+                            function onBandEdited(bandIndex, dbVal) { root.setBand(bandIndex, dbVal); }
                         }
-
                         Connections {
                             target: root
-                            function onEqCanvasRepaintRequested() {
-                                if (eqCurveLoader.item) eqCurveLoader.item.requestCurvePaint();
-                            }
+                            function onEqCanvasRepaintRequested() { if (eqCurveLoader.item) eqCurveLoader.item.requestCurvePaint(); }
                         }
                     }
                 }

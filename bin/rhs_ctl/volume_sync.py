@@ -1,6 +1,7 @@
 """Bidirectional PipeWire volume/mute sync, hotplug routing, sync orchestration, and status query."""
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -113,81 +114,34 @@ def cmd_language(lang_code=None):
     print(clean)
 
 
-def get_status(fd, dev_info=None):
-    if dev_info is None:
-        dev_info = detect_blackshark_device()
-    caps = dict(dev_info.get("capabilities", {}))
+def _populate_hid_status(fd, status):
+    r_bat = query_register(fd, 0x21, timeout=0.12)
+    if not r_bat:
+        status["connected"] = False
+        r_led = query_register(fd, 0x66, domain=0x00, timeout=0.08)
+        if r_led:
+            status["led_mode"] = r_led[13]
+        return
+    status["connected"], status["battery"] = True, r_bat[13]
+    for reg, key, conv in ((0x2A, "charging", bool), (0x2C, "sleep_minutes", int), (0x27, "dnd", bool)):
+        if (r := query_register(fd, reg, timeout=0.08)):
+            status[key] = conv(r[13])
+    if (r := query_register(fd, 0x66, domain=0x00, timeout=0.08)):
+        status["led_mode"] = r[13]
+    if (r := query_register(fd, 0x13, timeout=0.08)):
+        pid = r[13]
+        status["preset_id"] = pid
+        base = {0x00: "flat", 0x07: "game", 0x08: "music", 0x09: "movie", 0xFF: "custom"}.get(pid, f"0x{pid:02x}")
+        status["preset_name"] = (get_active_preset_name() or "custom") if pid == 0xFF else base
+    if (r := query_register(fd, 0x15, timeout=0.08)):
+        status["eq_bands"] = [r[13 + i] if r[13 + i] <= 127 else r[13 + i] - 256 for i in range(10)]
 
-    status = {
-        "device": {
-            "id": dev_info.get("id", "blackshark"),
-            "series": dev_info.get("series", "blackshark"),
-            "name": dev_info.get("name", "Razer BlackShark"),
-            "vid": dev_info.get("vid", ""),
-            "pid": dev_info.get("pid", ""),
-            "transport": dev_info.get("transport", ""),
-            "protocol": dev_info.get("protocol", "none"),
-            "present": bool(dev_info.get("present", False)),
-            "capabilities": caps,
-        }
-    }
 
-    has_v2_hs_hid = bool(fd) and dev_info.get("protocol") == "v2_hs_hid"
-    if has_v2_hs_hid:
-        r = query_register(fd, 0x21, timeout=0.12)
-        if r:
-            status["connected"] = True
-            status["battery"] = r[13]
-        else:
-            status["connected"] = False
-            r_led = query_register(fd, 0x66, domain=0x00, timeout=0.08)
-            if r_led:
-                status["led_mode"] = r_led[13]
-    else:
-        if dev_info.get("present", False) and caps.get("battery", False):
-            ps_ok, ps_cap, ps_chg = read_sys_power_supply_battery()
-            status["connected"] = True
-            if ps_ok:
-                status["battery"] = ps_cap
-                status["charging"] = ps_chg
-        else:
-            status["connected"] = bool(dev_info.get("present", False))
-
-    if has_v2_hs_hid and status["connected"]:
-        r = query_register(fd, 0x2A, timeout=0.08)
-        if r:
-            status["charging"] = bool(r[13])
-        r = query_register(fd, 0x2C, timeout=0.08)
-        if r:
-            status["sleep_minutes"] = r[13]
-        r = query_register(fd, 0x27, timeout=0.08)
-        if r:
-            status["dnd"] = bool(r[13])
-        r = query_register(fd, 0x66, domain=0x00, timeout=0.08)
-        if r:
-            status["led_mode"] = r[13]
-
-        r = query_register(fd, 0x13, timeout=0.08)
-        if r:
-            preset_id = r[13]
-            name_map = {0x00: "flat", 0x07: "game", 0x08: "music", 0x09: "movie", 0xFF: "custom"}
-            status["preset_id"] = preset_id
-            base_name = name_map.get(preset_id, f"0x{preset_id:02x}")
-            if preset_id == 0xFF:
-                custom_name = get_active_preset_name()
-                status["preset_name"] = custom_name if custom_name else "custom"
-            else:
-                status["preset_name"] = base_name
-
-        r = query_register(fd, 0x15, timeout=0.08)
-        if r:
-            status["eq_bands"] = [r[13 + i] if r[13 + i] <= 127 else r[13 + i] - 256 for i in range(10)]
-
-    profiles = load_profiles()
-    status["profiles"] = list(profiles.keys())
-    status["bass_boost"] = load_bass_boost()
-    status["voice_clarity"] = load_voice_clarity()
-    status["sound_normalization"] = load_sound_normalization()
+def _populate_software_and_eq_status(status, caps):
+    status["profiles"] = list(load_profiles().keys())
+    status["bass_boost"], status["voice_clarity"], status["sound_normalization"] = (
+        load_bass_boost(), load_voice_clarity(), load_sound_normalization(),
+    )
     eq_mode_info = load_eq_mode()
     status["eq_mode"] = eq_mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"
     status["active_software_preset"] = eq_mode_info.get("software_preset", "AutoEQ (Harman Studio)")
@@ -198,118 +152,105 @@ def get_status(fd, dev_info=None):
     status["software_eq_preamp"] = get_software_profile_preamp(sw_cur)
     status["software_eq_parametric"] = get_software_profile_parametric(sw_cur)
 
+
+def get_status(fd, dev_info=None):
+    """Gather complete device, HID, EQ, mic, spatial, and system-check status."""
+    dev_info = dev_info or detect_blackshark_device()
+    caps = dict(dev_info.get("capabilities", {}))
+    status = {
+        "device": {
+            "id": dev_info.get("id", "blackshark"), "series": dev_info.get("series", "blackshark"),
+            "name": dev_info.get("name", "Razer BlackShark"), "vid": dev_info.get("vid", ""),
+            "pid": dev_info.get("pid", ""), "transport": dev_info.get("transport", ""),
+            "protocol": dev_info.get("protocol", "none"), "present": bool(dev_info.get("present", False)),
+            "capabilities": caps,
+        }
+    }
+    if bool(fd) and dev_info.get("protocol") == "v2_hs_hid":
+        _populate_hid_status(fd, status)
+    elif dev_info.get("present", False) and caps.get("battery", False):
+        ps_ok, ps_cap, ps_chg = read_sys_power_supply_battery()
+        status["connected"] = True
+        if ps_ok:
+            status["battery"], status["charging"] = ps_cap, ps_chg
+    else:
+        status["connected"] = bool(dev_info.get("present", False))
+    _populate_software_and_eq_status(status, caps)
     custom_name = get_active_preset_name()
     if custom_name and "preset_name" not in status:
         status["preset_name"] = custom_name
-
     st_saved = load_sidetone()
     status["sidetone_enabled"] = is_sidetone_loopback_running() or st_saved["enabled"]
     status["sidetone_level"] = st_saved["level"]
-    status["mic"] = load_mic_settings()
-    status["mic_profiles"] = list(load_mic_profiles().keys())
-    status["spatial"] = get_spatial_status()
-    status["spatial_profiles"] = list_spatial_profiles()
-    status["audio_target"] = load_audio_target()
-    status["system_check"] = get_system_check(dev_info)
+    status["mic"], status["mic_profiles"] = load_mic_settings(), list(load_mic_profiles().keys())
+    status["spatial"], status["spatial_profiles"] = get_spatial_status(), list_spatial_profiles()
+    status["audio_target"], status["system_check"] = load_audio_target(), get_system_check(dev_info)
     return status
+
+
+def _sync_hid_preferences(fd, caps):
+    bs_cfg = get_dms_plugin_settings()
+    if not bs_cfg:
+        return
+    if caps.get("dongle_led", False) and str(bs_cfg.get("dongleLed", "")).strip() in ("0", "1", "2", "3"):
+        target_led = int(str(bs_cfg["dongleLed"]).strip())
+        r_led = query_register(fd, 0x66, domain=0x00, timeout=0.08)
+        if r_led is None or r_led[13] != target_led:
+            cmd_led(fd, str(target_led))
+    if not query_register(fd, 0x21, timeout=0.08):
+        return
+    if caps.get("sleep_timer", False):
+        sleep_val, target_sleep = bs_cfg.get("sleepMinutes"), None
+        if sleep_val == "custom":
+            try:
+                target_sleep = max(1, min(255, int(bs_cfg.get("customSleepMinutes", 25))))
+            except Exception:
+                pass
+        elif sleep_val is not None and str(sleep_val).strip().isdigit():
+            target_sleep = max(0, min(255, int(str(sleep_val).strip())))
+        if target_sleep is not None and ((r_s := query_register(fd, 0x2C, timeout=0.08)) is None or r_s[13] != target_sleep):
+            cmd_sleep(fd, target_sleep)
+    if caps.get("dnd", False) and "dndMode" in bs_cfg:
+        target_dnd = 1 if bool(bs_cfg["dndMode"]) else 0
+        if (r_d := query_register(fd, 0x27, timeout=0.08)) is None or r_d[13] != target_dnd:
+            cmd_dnd(fd, "on" if target_dnd else "off")
 
 
 def cmd_sync(fd):
     """Restore and synchronize all saved hardware and DSP settings."""
     ensure_runtime_environment()
-    try:
-        apply_output_dsp()
-    except Exception as exc:
-        print(f"Warning: Failed to apply output DSP: {exc}", file=sys.stderr)
-
     dev_info = detect_blackshark_device()
-    caps = dev_info.get("capabilities", {})
-    mode_info = load_eq_mode()
+    caps, mode_info = dev_info.get("capabilities", {}), load_eq_mode()
     eq_mode = mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"
-    active_preset = (
-        mode_info.get("software_preset", "AutoEQ (Harman Studio)")
-        if eq_mode == "software"
-        else (get_active_preset_name() or "AutoEQ (Harman)")
-    )
-    if fd and caps.get("hw_eq", False):
+    active_preset = mode_info.get("software_preset", "AutoEQ (Harman Studio)") if eq_mode == "software" else (get_active_preset_name() or "AutoEQ (Harman)")
+    for label, fn in [
+        ("output DSP", apply_output_dsp),
+        ("active EQ", lambda: (raw_write_hardware_bands(fd, [0] * 10) if eq_mode == "software" else cmd_eq_preset(fd, active_preset)) if (fd and caps.get("hw_eq", False)) else None),
+        ("sidetone", lambda: (lambda st: cmd_sidetone(fd, "on", str(st.get("level", 10))) if st.get("enabled") else cmd_sidetone(fd, "off"))(load_sidetone())),
+        ("spatial audio", lambda: (lambda sp: (cmd_spatial_profile(sp["profile"]) if sp.get("profile") else None, cmd_spatial("on" if sp.get("enabled") else "off")))(load_spatial_state())),
+    ]:
         try:
-            if eq_mode == "software":
-                raw_write_hardware_bands(fd, [0] * 10)
-            else:
-                cmd_eq_preset(fd, active_preset)
+            fn()
         except Exception as exc:
-            print(f"Warning: Failed to apply active EQ mode '{eq_mode}': {exc}", file=sys.stderr)
-
-    try:
-        st = load_sidetone()
-        if st.get("enabled", False):
-            cmd_sidetone(fd, "on", str(st.get("level", 10)))
-        else:
-            cmd_sidetone(fd, "off")
-    except Exception as exc:
-        print(f"Warning: Failed to sync sidetone: {exc}", file=sys.stderr)
-
-    try:
-        sp = load_spatial_state()
-        if sp.get("profile"):
-            cmd_spatial_profile(sp["profile"])
-        cmd_spatial("on" if sp.get("enabled", False) else "off")
-    except Exception as exc:
-        print(f"Warning: Failed to sync spatial audio: {exc}", file=sys.stderr)
-
+            print(f"Warning: Failed to sync {label}: {exc}", file=sys.stderr)
     try:
         from .constants import MIC_SETTINGS_FILE
         from .storage import load_json_safe, load_mic_settings, save_mic_settings
-
-        raw_ms = load_json_safe(MIC_SETTINGS_FILE)
-        norm_ms = load_mic_settings()
+        raw_ms, norm_ms = load_json_safe(MIC_SETTINGS_FILE), load_mic_settings()
         if isinstance(raw_ms, dict) and raw_ms.get("eq_preset") != norm_ms.get("eq_preset"):
             save_mic_settings(norm_ms)
         apply_mic_settings()
     except Exception as exc:
         print(f"Warning: Failed to sync mic settings: {exc}", file=sys.stderr)
-
     if fd and dev_info.get("protocol") == "v2_hs_hid":
         try:
-            bs_cfg = get_dms_plugin_settings()
-            if bs_cfg:
-                if caps.get("dongle_led", False):
-                    led_val = bs_cfg.get("dongleLed")
-                    if led_val is not None and str(led_val).strip() in ("0", "1", "2", "3"):
-                        target_led = int(str(led_val).strip())
-                        r_led = query_register(fd, 0x66, domain=0x00, timeout=0.08)
-                        if r_led is None or r_led[13] != target_led:
-                            cmd_led(fd, str(target_led))
-
-                if query_register(fd, 0x21, timeout=0.08):
-                    if caps.get("sleep_timer", False):
-                        sleep_val = bs_cfg.get("sleepMinutes")
-                        target_sleep = None
-                        if sleep_val == "custom":
-                            try:
-                                target_sleep = max(1, min(255, int(bs_cfg.get("customSleepMinutes", 25))))
-                            except Exception:
-                                target_sleep = None
-                        elif sleep_val is not None and str(sleep_val).strip().isdigit():
-                            target_sleep = max(0, min(255, int(str(sleep_val).strip())))
-                        if target_sleep is not None:
-                            r_sleep = query_register(fd, 0x2C, timeout=0.08)
-                            if r_sleep is None or r_sleep[13] != target_sleep:
-                                cmd_sleep(fd, target_sleep)
-
-                    if caps.get("dnd", False) and "dndMode" in bs_cfg:
-                        target_dnd = 1 if bool(bs_cfg["dndMode"]) else 0
-                        r_dnd = query_register(fd, 0x27, timeout=0.08)
-                        if r_dnd is None or r_dnd[13] != target_dnd:
-                            cmd_dnd(fd, "on" if target_dnd else "off")
+            _sync_hid_preferences(fd, caps)
         except Exception as exc:
             print(f"Warning: Failed to sync dongle/headset hardware settings: {exc}", file=sys.stderr)
-
     try:
         ensure_volume_sync_service_running()
     except Exception:
         pass
-
     print(f"OK: Hardware & DSP settings synchronized (Active EQ: {active_preset})")
 
 
@@ -321,129 +262,108 @@ def should_handle_subscribe_event(line):
     return is_sink_evt, is_source_evt
 
 
+def _handle_hw_hotplug(hw_sink):
+    reset_device_cache()
+    new_hw = get_blackshark_sink_name()
+    if not new_hw or new_hw == hw_sink:
+        return hw_sink, None
+    time.sleep(0.5)
+    sync_audio_routing_on_hotplug(new_hw)
+    sp_state = load_spatial_state()
+    if sp_state.get("enabled", False) and is_spatial_sink_available():
+        apply_default_sink(SPATIAL_SINK_NAME)
+    elif is_sink_available("easyeffects_sink"):
+        apply_default_sink("easyeffects_sink")
+    def_sink = get_current_default_sink()
+    if def_sink not in (SPATIAL_SINK_NAME, "easyeffects_sink"):
+        return new_hw, None
+    virt_vol, virt_mute = get_sink_volume_percent(def_sink), is_sink_muted(def_sink)
+    if virt_vol is None:
+        return new_hw, None
+    set_sink_volume_percent(new_hw, virt_vol)
+    set_sink_muted(new_hw, virt_mute)
+    return new_hw, (virt_vol, virt_mute, time.monotonic() + 0.15)
+
+
+def _sync_step_state(hw_sink, def_sink, state, now):
+    cur_hw_vol, cur_hw_mute = get_sink_volume_percent(hw_sink), is_sink_muted(hw_sink)
+    cur_v_vol, cur_v_mute = get_sink_volume_percent(def_sink), is_sink_muted(def_sink)
+    if cur_hw_vol is None or cur_v_vol is None:
+        return state, 0.0
+    if (state[0] is not None and abs(cur_hw_vol - state[0]) >= 1) or (cur_hw_mute != state[1]):
+        if cur_hw_vol != cur_v_vol or cur_hw_mute != cur_v_mute:
+            set_sink_volume_percent(def_sink, cur_hw_vol)
+            if cur_hw_mute != cur_v_mute:
+                set_sink_muted(def_sink, cur_hw_mute)
+            return (cur_hw_vol, cur_hw_mute, cur_hw_vol, cur_hw_mute), now + 0.08
+    if (state[2] is not None and abs(cur_v_vol - state[2]) >= 1) or (cur_v_mute != state[3]):
+        if cur_v_vol != cur_hw_vol or cur_v_mute != cur_hw_mute:
+            set_sink_volume_percent(hw_sink, cur_v_vol)
+            if cur_v_mute != cur_hw_mute:
+                set_sink_muted(hw_sink, cur_v_mute)
+            return (cur_v_vol, cur_v_mute, cur_v_vol, cur_v_mute), now + 0.08
+    return (cur_hw_vol, cur_hw_mute, cur_v_vol, cur_v_mute), 0.0
+
+
+def _run_subscribe_loop(hw_sink, state, mtime, hotplug_ts):
+    proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    ignore_until = 0.0
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            is_sink_evt, is_src_evt = should_handle_subscribe_event(line)
+            if (not is_sink_evt and not is_src_evt) or (now := time.monotonic()) < ignore_until:
+                continue
+            cur_mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
+            target_changed = cur_mtime != mtime
+            if target_changed:
+                mtime = cur_mtime
+                reset_device_cache()
+            if is_src_evt and not target_changed:
+                if now - hotplug_ts >= HOTPLUG_DEBOUNCE_SECONDS:
+                    hotplug_ts = now
+                    reset_device_cache()
+                    sync_audio_routing_on_hotplug(hw_sink)
+                if not is_sink_evt:
+                    continue
+            if get_sink_volume_percent(hw_sink) is None or target_changed or "new" in line or "remove" in line:
+                hw_sink, mirrored = _handle_hw_hotplug(hw_sink)
+                if mirrored is not None:
+                    v, m, ignore_until = mirrored
+                    hotplug_ts, state = time.monotonic(), (v, m, v, m)
+                    continue
+            def_sink = get_current_default_sink()
+            if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink"):
+                state, next_ignore = _sync_step_state(hw_sink, def_sink, state, now)
+                if next_ignore:
+                    ignore_until = next_ignore
+    finally:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1)
+            except Exception:
+                pass
+
+
 def cmd_volume_sync():
     """Bidirectional volume/mute sync and hotplug routing daemon between physical and virtual sinks."""
     hw_sink = get_blackshark_sink_name()
     sync_audio_routing_on_hotplug(hw_sink)
-
-    def_sink = get_current_default_sink()
-    last_hw_vol = get_sink_volume_percent(hw_sink)
-    last_hw_mute = is_sink_muted(hw_sink)
-
-    if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink") and last_hw_vol is not None:
-        set_sink_volume_percent(def_sink, last_hw_vol)
-        set_sink_muted(def_sink, last_hw_mute)
-
-    last_virt_vol = get_sink_volume_percent(def_sink) if def_sink else last_hw_vol
-    last_virt_mute = is_sink_muted(def_sink) if def_sink else last_hw_mute
-
-    ignore_until = 0.0
-    last_hotplug_sync = time.monotonic()
-    last_target_mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
-
+    def_sink, l_hw_v, l_hw_m = get_current_default_sink(), get_sink_volume_percent(hw_sink), is_sink_muted(hw_sink)
+    if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink") and l_hw_v is not None:
+        set_sink_volume_percent(def_sink, l_hw_v)
+        set_sink_muted(def_sink, l_hw_m)
+    l_v_v = get_sink_volume_percent(def_sink) if def_sink else l_hw_v
+    l_v_m = is_sink_muted(def_sink) if def_sink else l_hw_m
+    state = (l_hw_v, l_hw_m, l_v_v, l_v_m)
     while True:
-        proc = None
+        if not shutil.which("pactl"):
+            time.sleep(5.0)
+            continue
         try:
-            proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                is_sink_evt, is_src_evt = should_handle_subscribe_event(line)
-                if not is_sink_evt and not is_src_evt:
-                    continue
-
-                now = time.monotonic()
-                if now < ignore_until:
-                    continue
-
-                cur_target_mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
-                target_changed = cur_target_mtime != last_target_mtime
-                if target_changed:
-                    last_target_mtime = cur_target_mtime
-                    reset_device_cache()
-
-                if is_src_evt and not target_changed:
-                    if now - last_hotplug_sync >= HOTPLUG_DEBOUNCE_SECONDS:
-                        last_hotplug_sync = now
-                        reset_device_cache()
-                        sync_audio_routing_on_hotplug(hw_sink)
-                    if not is_sink_evt:
-                        continue
-
-                cur_hw_vol = get_sink_volume_percent(hw_sink)
-                if cur_hw_vol is None or target_changed or "new" in line or "remove" in line:
-                    if "new" in line or "remove" in line:
-                        reset_device_cache()
-                    new_hw = get_blackshark_sink_name()
-                    if new_hw and new_hw != hw_sink:
-                        hw_sink = new_hw
-                        time.sleep(0.5)
-                        last_hotplug_sync = time.monotonic()
-                        sync_audio_routing_on_hotplug(hw_sink)
-                        sp_state = load_spatial_state()
-                        if sp_state.get("enabled", False) and is_spatial_sink_available():
-                            apply_default_sink(SPATIAL_SINK_NAME)
-                        elif is_sink_available("easyeffects_sink"):
-                            apply_default_sink("easyeffects_sink")
-                        def_sink = get_current_default_sink()
-                        if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink"):
-                            virt_vol = get_sink_volume_percent(def_sink)
-                            virt_mute = is_sink_muted(def_sink)
-                            if virt_vol is not None:
-                                ignore_until = time.monotonic() + 0.15
-                                set_sink_volume_percent(hw_sink, virt_vol)
-                                set_sink_muted(hw_sink, virt_mute)
-                                last_hw_vol = virt_vol
-                                last_hw_mute = virt_mute
-                                last_virt_vol = virt_vol
-                                last_virt_mute = virt_mute
-                        continue
-                    cur_hw_vol = get_sink_volume_percent(hw_sink)
-
-                def_sink = get_current_default_sink()
-                if def_sink not in (SPATIAL_SINK_NAME, "easyeffects_sink"):
-                    continue
-
-                cur_hw_mute = is_sink_muted(hw_sink)
-                cur_virt_vol = get_sink_volume_percent(def_sink)
-                cur_virt_mute = is_sink_muted(def_sink)
-
-                if cur_hw_vol is None or cur_virt_vol is None:
-                    continue
-
-                if (last_hw_vol is not None and abs(cur_hw_vol - last_hw_vol) >= 1) or (cur_hw_mute != last_hw_mute):
-                    if cur_hw_vol != cur_virt_vol or cur_hw_mute != cur_virt_mute:
-                        ignore_until = now + 0.08
-                        set_sink_volume_percent(def_sink, cur_hw_vol)
-                        if cur_hw_mute != cur_virt_mute:
-                            set_sink_muted(def_sink, cur_hw_mute)
-                        last_hw_vol = cur_hw_vol
-                        last_hw_mute = cur_hw_mute
-                        last_virt_vol = cur_hw_vol
-                        last_virt_mute = cur_hw_mute
-                        continue
-
-                if (last_virt_vol is not None and abs(cur_virt_vol - last_virt_vol) >= 1) or (cur_virt_mute != last_virt_mute):
-                    if cur_virt_vol != cur_hw_vol or cur_virt_mute != cur_hw_mute:
-                        ignore_until = now + 0.08
-                        set_sink_volume_percent(hw_sink, cur_virt_vol)
-                        if cur_virt_mute != cur_hw_mute:
-                            set_sink_muted(hw_sink, cur_virt_mute)
-                        last_hw_vol = cur_virt_vol
-                        last_hw_mute = cur_virt_mute
-                        last_virt_vol = cur_virt_vol
-                        last_virt_mute = cur_virt_mute
-                        continue
-
-                last_hw_vol = cur_hw_vol
-                last_hw_mute = cur_hw_mute
-                last_virt_vol = cur_virt_vol
-                last_virt_mute = cur_virt_mute
+            mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
+            _run_subscribe_loop(hw_sink, state, mtime, time.monotonic())
         except Exception:
-            time.sleep(1.0)
-        finally:
-            if proc is not None and proc.poll() is None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=1)
-                except Exception:
-                    pass
+            pass
+        time.sleep(1.5)

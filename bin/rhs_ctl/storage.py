@@ -164,54 +164,39 @@ def update_dms_plugin_fields(updates):
     return _modify_dms_plugin_data(_apply)
 
 
+def _upsert_preset_entry(cfg, imp, is_factory_fn, include_preamp):
+    imp_name, bands = imp["name"].strip(), list(imp["bands"])
+    preamp, parametric = imp.get("preamp", 0.0), (imp.get("parametric_bands") or imp.get("parametricBands") or [])
+    for item in cfg:
+        if isinstance(item, dict) and str(item.get("id", "")).lower().strip() == imp_name.lower():
+            changed = False
+            for k, v in [("bands", bands), *([("preamp", preamp)] if include_preamp else [])]:
+                if item.get(k) != v:
+                    item[k] = v
+                    changed = True
+            if include_preamp and parametric and item.get("parametricBands") != parametric:
+                item["parametricBands"] = parametric
+                changed = True
+            if not item.get("builtin", False) and item.get("defaultBands") != bands:
+                item["defaultBands"] = list(bands)
+                changed = True
+            return changed
+    if is_factory_fn(imp_name):
+        return False
+    entry = {"id": imp_name, "label": imp_name, "visible": True, "builtin": False, "bands": bands, "defaultBands": list(bands)}
+    if include_preamp:
+        entry["preamp"] = preamp
+        if parametric:
+            entry["parametricBands"] = parametric
+    cfg.append(entry)
+    return True
+
+
 def update_dms_preset_list(cfg_key, imported_items, is_factory_fn, include_preamp=False):
     """Upsert imported or synced EQ presets into a DMS settings list property."""
     def _apply(plugin_cfg):
         cfg = list(plugin_cfg.get(cfg_key, []) or [])
-        changed = False
-        for imp in imported_items:
-            imp_name = imp["name"].strip()
-            bands = list(imp["bands"])
-            preamp = imp.get("preamp", 0.0)
-            parametric = imp.get("parametric_bands") or imp.get("parametricBands") or []
-
-            matched = False
-            for item in cfg:
-                if not isinstance(item, dict):
-                    continue
-                if str(item.get("id", "")).lower().strip() == imp_name.lower():
-                    if item.get("bands") != bands:
-                        item["bands"] = bands
-                        changed = True
-                    if include_preamp:
-                        if item.get("preamp") != preamp:
-                            item["preamp"] = preamp
-                            changed = True
-                        if parametric and item.get("parametricBands") != parametric:
-                            item["parametricBands"] = parametric
-                            changed = True
-                    if not item.get("builtin", False) and item.get("defaultBands") != bands:
-                        item["defaultBands"] = list(bands)
-                        changed = True
-                    matched = True
-                    break
-
-            if not matched and not is_factory_fn(imp_name):
-                entry = {
-                    "id": imp_name,
-                    "label": imp_name,
-                    "visible": True,
-                    "builtin": False,
-                    "bands": bands,
-                    "defaultBands": list(bands),
-                }
-                if include_preamp:
-                    entry["preamp"] = preamp
-                    if parametric:
-                        entry["parametricBands"] = parametric
-                cfg.append(entry)
-                changed = True
-
+        changed = any(_upsert_preset_entry(cfg, imp, is_factory_fn, include_preamp) for imp in imported_items)
         if changed:
             plugin_cfg[cfg_key] = cfg
         return changed
@@ -269,38 +254,30 @@ def save_audio_target(sink_name, source_name=None):
     return cur
 
 
-def load_user_profiles():
-    user_p = load_json_safe(PROFILES_FILE)
-    if not isinstance(user_p, dict):
+def _clean_hw_profiles(data):
+    if not isinstance(data, dict):
         return {}
-    clean = {}
-    for k, v in user_p.items():
-        if is_factory_preset(k) and (k in DEFAULT_PROFILES and DEFAULT_PROFILES[k] == v):
-            continue
-        if str(k).lower().strip() == "voice clarity":
-            continue
-        if isinstance(v, list) and len(v) == 10:
-            clean[k] = v
-    return clean
+    return {
+        k: v
+        for k, v in data.items()
+        if isinstance(v, list)
+        and len(v) == 10
+        and str(k).lower().strip() != "voice clarity"
+        and not (is_factory_preset(k) and DEFAULT_PROFILES.get(k) == v)
+    }
+
+
+def load_user_profiles():
+    return _clean_hw_profiles(load_json_safe(PROFILES_FILE))
 
 
 def load_profiles():
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    profiles = dict(DEFAULT_PROFILES)
-    profiles.update(load_user_profiles())
-    return profiles
+    return {**DEFAULT_PROFILES, **load_user_profiles()}
 
 
 def save_user_profiles(user_profiles):
-    clean = {}
-    for k, v in user_profiles.items():
-        if is_factory_preset(k) and (k in DEFAULT_PROFILES and DEFAULT_PROFILES[k] == v):
-            continue
-        if str(k).lower().strip() == "voice clarity":
-            continue
-        if isinstance(v, list) and len(v) == 10:
-            clean[k] = v
-    locked_write_json(PROFILES_FILE, clean, ensure_ascii=False)
+    locked_write_json(PROFILES_FILE, _clean_hw_profiles(user_profiles), ensure_ascii=False)
 
 
 def get_active_preset_name():
@@ -371,8 +348,7 @@ def save_eq_mode(mode_data):
     update_dms_plugin_fields(updates)
 
 
-def load_user_software_profiles():
-    data = load_json_safe(SW_PROFILES_FILE)
+def _clean_sw_profiles(data):
     if not isinstance(data, dict):
         return {}
     clean = {}
@@ -384,51 +360,48 @@ def load_user_software_profiles():
     return clean
 
 
+def load_user_software_profiles():
+    return _clean_sw_profiles(load_json_safe(SW_PROFILES_FILE))
+
+
 def save_user_software_profiles(profiles):
     try:
-        clean = {}
-        for k, v in profiles.items():
-            if isinstance(v, list) and len(v) == 10:
-                clean[k] = [round(max(-15.0, min(15.0, float(x))), 1) for x in v]
-            elif isinstance(v, dict):
-                clean[k] = v
-        locked_write_json(SW_PROFILES_FILE, clean, ensure_ascii=False)
+        locked_write_json(SW_PROFILES_FILE, _clean_sw_profiles(profiles), ensure_ascii=False)
     except Exception as exc:
         print(f"Warning: Failed to save software EQ profiles: {exc}", file=sys.stderr)
 
 
 def load_software_profiles():
-    profiles = dict(DEFAULT_SW_PROFILES)
-    profiles.update(load_user_software_profiles())
-    return profiles
+    return {**DEFAULT_SW_PROFILES, **load_user_software_profiles()}
+
+
+def _load_json_dict(path, default):
+    d = load_json_safe(path)
+    return d if isinstance(d, dict) else dict(default)
+
+
+def _save_json_dict(path, state, warn_label=None, ensure_ascii=False):
+    try:
+        locked_write_json(path, state, ensure_ascii=ensure_ascii)
+    except Exception as exc:
+        if warn_label:
+            print(f"Warning: Failed to save {warn_label}: {exc}", file=sys.stderr)
 
 
 def load_bass_boost():
-    d = load_json_safe(BASS_BOOST_FILE)
-    if isinstance(d, dict):
-        return d
-    return {"enabled": False, "level": 4}
+    return _load_json_dict(BASS_BOOST_FILE, {"enabled": False, "level": 4})
 
 
 def save_bass_boost(state):
-    try:
-        locked_write_json(BASS_BOOST_FILE, state)
-    except Exception:
-        pass
+    _save_json_dict(BASS_BOOST_FILE, state)
 
 
 def load_voice_clarity():
-    d = load_json_safe(VOICE_CLARITY_FILE)
-    if isinstance(d, dict):
-        return d
-    return {"enabled": False, "level": 4}
+    return _load_json_dict(VOICE_CLARITY_FILE, {"enabled": False, "level": 4})
 
 
 def save_voice_clarity(state):
-    try:
-        locked_write_json(VOICE_CLARITY_FILE, state)
-    except Exception:
-        pass
+    _save_json_dict(VOICE_CLARITY_FILE, state)
 
 
 def normalize_sound_norm_level(val):
@@ -443,55 +416,42 @@ def normalize_sound_norm_level(val):
 
 
 def load_sound_normalization():
-    d = load_json_safe(SOUND_NORM_FILE)
-    if isinstance(d, dict):
-        return {
-            "enabled": bool(d.get("enabled", False)),
-            "level": normalize_sound_norm_level(d.get("level", 8)),
-        }
-    return {"enabled": False, "level": 8}
+    d = _load_json_dict(SOUND_NORM_FILE, {"enabled": False, "level": 8})
+    return {
+        "enabled": bool(d.get("enabled", False)),
+        "level": normalize_sound_norm_level(d.get("level", 8)),
+    }
 
 
 def save_sound_normalization(state):
-    try:
-        locked_write_json(SOUND_NORM_FILE, state)
-    except Exception:
-        pass
+    _save_json_dict(SOUND_NORM_FILE, state)
 
 
 def load_sidetone():
-    d = load_json_safe(SIDETONE_FILE)
-    if isinstance(d, dict):
-        return {
-            "enabled": bool(d.get("enabled", False)),
-            "level": max(0, min(15, int(d.get("level", 10)))),
-        }
-    return dict(DEFAULT_SIDETONE)
+    d = _load_json_dict(SIDETONE_FILE, DEFAULT_SIDETONE)
+    return {
+        "enabled": bool(d.get("enabled", False)),
+        "level": max(0, min(15, int(d.get("level", 10)))),
+    }
 
 
 def save_sidetone(state):
-    try:
-        locked_write_json(SIDETONE_FILE, state)
-    except Exception as exc:
-        print(f"Warning: Failed to save sidetone state: {exc}", file=sys.stderr)
+    _save_json_dict(SIDETONE_FILE, state, warn_label="sidetone state")
 
 
 def load_user_mic_profiles():
     data = load_json_safe(MIC_PROFILES_FILE)
     if not isinstance(data, dict):
         return {}
-    clean = {}
-    for k, v in data.items():
-        if isinstance(v, list) and len(v) == 10:
-            clean[k] = [round(max(-12.0, min(12.0, float(x))), 1) for x in v]
-    return clean
+    return {
+        k: [round(max(-12.0, min(12.0, float(x))), 1) for x in v]
+        for k, v in data.items()
+        if isinstance(v, list) and len(v) == 10
+    }
 
 
 def save_user_mic_profiles(profiles):
-    try:
-        locked_write_json(MIC_PROFILES_FILE, profiles, ensure_ascii=False)
-    except Exception as exc:
-        print(f"Warning: Failed to save mic EQ profiles: {exc}", file=sys.stderr)
+    _save_json_dict(MIC_PROFILES_FILE, profiles, warn_label="mic EQ profiles")
 
 
 def load_mic_profiles():
@@ -502,34 +462,27 @@ def load_mic_profiles():
 
 
 def load_mic_settings():
-    d = load_json_safe(MIC_SETTINGS_FILE)
-    if isinstance(d, dict):
-        raw_preset = str(d.get("eq_preset", DEFAULT_MIC_SETTINGS["eq_preset"])).strip()
-        return {
-            "gate_enabled": bool(d.get("gate_enabled", False)),
-            "gate_threshold": max(0, min(100, int(d.get("gate_threshold", 50)))),
-            "clarity_enabled": bool(d.get("clarity_enabled", False)),
-            "norm_enabled": bool(d.get("norm_enabled", False)),
-            "eq_preset": get_canonical_mic_preset(raw_preset),
-        }
-    return dict(DEFAULT_MIC_SETTINGS)
+    d = _load_json_dict(MIC_SETTINGS_FILE, DEFAULT_MIC_SETTINGS)
+    raw_preset = str(d.get("eq_preset", DEFAULT_MIC_SETTINGS["eq_preset"])).strip()
+    return {
+        "gate_enabled": bool(d.get("gate_enabled", False)),
+        "gate_threshold": max(0, min(100, int(d.get("gate_threshold", 50)))),
+        "clarity_enabled": bool(d.get("clarity_enabled", False)),
+        "norm_enabled": bool(d.get("norm_enabled", False)),
+        "eq_preset": get_canonical_mic_preset(raw_preset),
+    }
 
 
 def save_mic_settings(settings):
-    try:
-        locked_write_json(MIC_SETTINGS_FILE, settings, ensure_ascii=False)
-    except Exception as exc:
-        print(f"Warning: Failed to save mic settings: {exc}", file=sys.stderr)
+    _save_json_dict(MIC_SETTINGS_FILE, settings, warn_label="mic settings")
 
 
 def load_spatial_state():
-    d = load_json_safe(SPATIAL_FILE)
-    if isinstance(d, dict):
-        return {
-            "enabled": bool(d.get("enabled", False)),
-            "profile": d.get("profile", "razer_thx"),
-        }
-    return {"enabled": False, "profile": "razer_thx"}
+    d = _load_json_dict(SPATIAL_FILE, {"enabled": False, "profile": "razer_thx"})
+    return {
+        "enabled": bool(d.get("enabled", False)),
+        "profile": d.get("profile", "razer_thx"),
+    }
 
 
 def save_spatial_state(state):

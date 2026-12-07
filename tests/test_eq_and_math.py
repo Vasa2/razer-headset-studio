@@ -1,6 +1,7 @@
 """Tests for unified EQ parsing, parametric biquad evaluation, and file picker output."""
 
 import json
+import math
 import os
 import sys
 import unittest
@@ -93,6 +94,13 @@ class EqParserAndMathTests(unittest.TestCase):
             paths, tool_ok = eq.pick_files_dialog("Title", "Filter")
         self.assertEqual(paths, [])
         self.assertFalse(tool_ok)
+
+    def test_graphiceq_ignores_nonpositive_freq_and_nan(self):
+        parsed = eq.parse_software_eq_content("GraphicEQ: 0 -5.0; 25 nan; 100 3.0; 1000 -2.0")
+        self.assertEqual(len(parsed["bands"]), 10)
+        self.assertTrue(all(isinstance(b, float) and math.isfinite(b) for b in parsed["bands"]))
+        self.assertEqual(parsed["bands"][2], 2.5)
+        self.assertEqual(parsed["bands"][5], -2.0)
 
 
 if __name__ == "__main__":

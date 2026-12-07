@@ -398,3 +398,22 @@ def get_software_profile_parametric(prof_data):
     if isinstance(prof_data, dict):
         return prof_data.get("parametric_bands", prof_data.get("parametricBands", [])) or []
     return []
+
+
+def parse_toggle_action(action):
+    act = str(action).lower().strip()
+    if act in ("on", "enable", "enabled", "1", "true"):
+        return True
+    if act in ("off", "disable", "disabled", "0", "false"):
+        return False
+    return None
+
+
+def split_bands_args(bands_args):
+    if len(bands_args) == 1 and (
+        isinstance(bands_args[0], list) or "," in str(bands_args[0]) or " " in str(bands_args[0])
+    ):
+        if isinstance(bands_args[0], list):
+            return bands_args[0]
+        return str(bands_args[0]).replace(",", " ").split()
+    return bands_args

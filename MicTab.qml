@@ -9,25 +9,32 @@ import qs.Modules.Plugins
 Column {
     id: tabMic
     required property var root
-    property alias sidetoneToggle: sidetoneToggle
-    property alias sidetoneSlider: sidetoneSlider
-    property alias micNoiseGateToggle: micNoiseGateToggle
-    property alias micNoiseGateSlider: micNoiseGateSlider
-    property alias micClearVoiceToggle: micClearVoiceToggle
-    property alias micNormToggle: micNormToggle
-    width: parent ? parent.width : 0
-    visible: root.selectedTab === 2
-    spacing: Theme.spacingL
 
-    function loadValue() {
-        root.reloadTab(tabMic);
-    }
+    component DspFeatureCard : Rectangle {
+        id: card
+        required property var root
+        required property string settingKey
+        required property bool defaultEnabled
+        required property string title
+        required property string description
+        required property string toggleCmd
 
-    // Section: Самопрослушивание микрофона (Post-DSP Sidetone)
-    Rectangle {
-        id: sidetoneCard
+        property bool hasSlider: false
+        property string sliderSettingKey: ""
+        property real defaultLevel: 4
+        property real sliderMin: 1
+        property real sliderMax: 15
+        property string sliderUnit: ""
+        property string sliderIcon: "tune"
+        property string sliderCmd: ""
+        property string sliderCmdSub: "set"
+        property var levelNormalizer: null
+
+        property alias toggleItem: featureToggle
+        property alias sliderItem: featureSlider
+
         width: parent.width
-        implicitHeight: stCol.implicitHeight + Theme.spacingM * 2
+        implicitHeight: cardCol.implicitHeight + Theme.spacingM * 2
         height: implicitHeight
         radius: Theme.cornerRadius
         color: Theme.surfaceContainer
@@ -35,12 +42,12 @@ Column {
         border.color: Theme.outlineVariant
 
         function loadValue() {
-            sidetoneToggle.value = root.loadValue("sidetoneEnabled", false);
-            sidetoneSlider.value = root.loadValue("sidetoneLevel", 10);
+            featureToggle.value = card.root.loadValue(card.settingKey, card.defaultEnabled);
+            if (card.hasSlider) featureSlider.value = card.root.loadValue(card.sliderSettingKey, card.defaultLevel);
         }
 
         Column {
-            id: stCol
+            id: cardCol
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -52,12 +59,12 @@ Column {
                 spacing: Theme.spacingM
 
                 Column {
-                    width: parent.width - sidetoneToggle.width - Theme.spacingM
+                    width: parent.width - featureToggle.width - Theme.spacingM
                     spacing: 2
                     anchors.verticalCenter: parent.verticalCenter
 
                     StyledText {
-                        text: root.tr("Самопрослушивание (Post-DSP Sidetone)")
+                        text: card.title
                         font.pixelSize: Theme.fontSizeMedium
                         font.weight: Font.Medium
                         color: Theme.surfaceText
@@ -65,7 +72,7 @@ Column {
                     }
 
                     StyledText {
-                        text: root.tr("Мониторинг собственного голоса в наушниках после всех фильтров в реальном времени")
+                        text: card.description
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.surfaceVariantText
                         width: parent.width
@@ -74,53 +81,90 @@ Column {
                 }
 
                 DToggle {
-                    id: sidetoneToggle
+                    id: featureToggle
                     anchors.verticalCenter: parent.verticalCenter
-                    property bool value: root.loadValue("sidetoneEnabled", false)
+                    property bool value: card.root.loadValue(card.settingKey, card.defaultEnabled)
                     checked: value
                     onValueChanged: checked = value
-                    function loadValue() {
-                        value = root.loadValue("sidetoneEnabled", false);
-                    }
+                    function loadValue() { value = card.root.loadValue(card.settingKey, card.defaultEnabled); }
                     onToggled: isChecked => {
                         value = isChecked;
                         checked = isChecked;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "sidetone", isChecked ? "on" : "off"]);
-                        root.saveSetting("sidetoneEnabled", isChecked);
+                        if (card.root.isSyncingFromDisk) return;
+                        Quickshell.execDetached([card.root.ctlBin, card.toggleCmd, isChecked ? "on" : "off"]);
+                        card.root.saveSetting(card.settingKey, isChecked);
                     }
                 }
             }
 
             Item {
+                visible: card.hasSlider
                 width: parent.width
-                implicitHeight: sidetoneSlider.implicitHeight
-                opacity: sidetoneToggle.checked ? 1.0 : 0.35
-                enabled: sidetoneToggle.checked
+                implicitHeight: card.hasSlider ? featureSlider.implicitHeight : 0
+                opacity: featureToggle.checked ? 1.0 : 0.35
+                enabled: featureToggle.checked
                 Behavior on opacity { NumberAnimation { duration: 150 } }
 
                 DSlider {
-                    id: sidetoneSlider
+                    id: featureSlider
                     width: parent.width
-                    minimum: 0
-                    maximum: 15
-                    unit: " / 15"
-                    startIcon: "hearing"
+                    minimum: card.sliderMin
+                    maximum: card.sliderMax
+                    unit: card.sliderUnit
+                    startIcon: card.sliderIcon
                     wheelEnabled: false
                     upDownKeysStep: false
-                    value: root.loadValue("sidetoneLevel", 10)
+                    value: card.hasSlider ? card.root.loadValue(card.sliderSettingKey, card.defaultLevel) : 0
                     function loadValue() {
-                        value = root.loadValue("sidetoneLevel", 10);
+                        if (card.hasSlider) value = card.root.loadValue(card.sliderSettingKey, card.defaultLevel);
                     }
                     onSliderValueChanged: newValue => {
+                        if (!card.hasSlider) return;
                         value = newValue;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "sidetone-vol", String(newValue)]);
-                        root.saveSetting("sidetoneLevel", newValue);
+                        if (card.root.isSyncingFromDisk) return;
+                        var rounded = Math.round(newValue);
+                        var cmd = [card.root.ctlBin, card.sliderCmd];
+                        if (card.sliderCmdSub !== "") cmd.push(card.sliderCmdSub);
+                        cmd.push(String(rounded));
+                        Quickshell.execDetached(cmd);
+                        card.root.saveSetting(card.sliderSettingKey, rounded);
                     }
                 }
             }
         }
+    }
+
+    property alias sidetoneToggle: sidetoneCard.toggleItem
+    property alias sidetoneSlider: sidetoneCard.sliderItem
+    property alias micNoiseGateToggle: micNoiseGateCard.toggleItem
+    property alias micNoiseGateSlider: micNoiseGateCard.sliderItem
+    property alias micClearVoiceToggle: micClearVoiceCard.toggleItem
+    property alias micNormToggle: micNormCard.toggleItem
+    width: parent ? parent.width : 0
+    visible: root.selectedTab === 2
+    spacing: Theme.spacingL
+
+    function loadValue() {
+        root.reloadTab(tabMic);
+    }
+
+    DspFeatureCard {
+        id: sidetoneCard
+        root: tabMic.root
+        settingKey: "sidetoneEnabled"
+        defaultEnabled: false
+        title: root.tr("Самопрослушивание (Post-DSP Sidetone)")
+        description: root.tr("Мониторинг собственного голоса в наушниках после всех фильтров в реальном времени")
+        toggleCmd: "sidetone"
+        hasSlider: true
+        sliderSettingKey: "sidetoneLevel"
+        defaultLevel: 10
+        sliderMin: 0
+        sliderMax: 15
+        sliderUnit: " / 15"
+        sliderIcon: "hearing"
+        sliderCmd: "sidetone-vol"
+        sliderCmdSub: ""
     }
 
     // Section: Улучшения микрофона (Razer Synapse Style)
@@ -132,229 +176,43 @@ Column {
         color: Theme.surfaceText
     }
 
-    Rectangle {
+    DspFeatureCard {
         id: micNoiseGateCard
-        width: parent.width
-        implicitHeight: mgCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            micNoiseGateToggle.value = root.loadValue("micNoiseGateEnabled", false);
-            micNoiseGateSlider.value = root.loadValue("micNoiseGateThreshold", 50);
-        }
-
-        Column {
-            id: mgCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingS
-
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-
-                Column {
-                    width: parent.width - micNoiseGateToggle.width - Theme.spacingM
-                    spacing: 2
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    StyledText {
-                        text: root.tr("Шумовой порог микрофона (Voice Gate)")
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Font.Medium
-                        color: Theme.surfaceText
-                        width: parent.width
-                    }
-
-                    StyledText {
-                        text: root.tr("Отсекает фоновый шум, звуки дыхания и щелчки клавиш, когда вы молчите")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                DToggle {
-                    id: micNoiseGateToggle
-                    anchors.verticalCenter: parent.verticalCenter
-                    property bool value: root.loadValue("micNoiseGateEnabled", false)
-                    checked: value
-                    onValueChanged: checked = value
-                    function loadValue() {
-                        value = root.loadValue("micNoiseGateEnabled", false);
-                    }
-                    onToggled: isChecked => {
-                        value = isChecked;
-                        checked = isChecked;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "mic-gate", isChecked ? "on" : "off"]);
-                        root.saveSetting("micNoiseGateEnabled", isChecked);
-                    }
-                }
-            }
-
-            Item {
-                width: parent.width
-                implicitHeight: micNoiseGateSlider.implicitHeight
-                opacity: micNoiseGateToggle.checked ? 1.0 : 0.35
-                enabled: micNoiseGateToggle.checked
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-
-                DSlider {
-                    id: micNoiseGateSlider
-                    width: parent.width
-                    minimum: 0
-                    maximum: 100
-                    unit: " %"
-                    startIcon: "tune"
-                    wheelEnabled: false
-                    upDownKeysStep: false
-                    value: root.loadValue("micNoiseGateThreshold", 50)
-                    function loadValue() {
-                        value = root.loadValue("micNoiseGateThreshold", 50);
-                    }
-                    onSliderValueChanged: newValue => {
-                        value = newValue;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "mic-gate-threshold", String(Math.round(newValue))]);
-                        root.saveSetting("micNoiseGateThreshold", newValue);
-                    }
-                }
-            }
-        }
+        root: tabMic.root
+        settingKey: "micNoiseGateEnabled"
+        defaultEnabled: false
+        title: root.tr("Шумовой порог микрофона (Voice Gate)")
+        description: root.tr("Отсекает фоновый шум, звуки дыхания и щелчки клавиш, когда вы молчите")
+        toggleCmd: "mic-gate"
+        hasSlider: true
+        sliderSettingKey: "micNoiseGateThreshold"
+        defaultLevel: 50
+        sliderMin: 0
+        sliderMax: 100
+        sliderUnit: " %"
+        sliderIcon: "tune"
+        sliderCmd: "mic-gate-threshold"
+        sliderCmdSub: ""
     }
 
-    Rectangle {
-        width: parent.width
-        implicitHeight: cvCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            micClearVoiceToggle.value = root.loadValue("micClearVoiceEnabled", false);
-        }
-
-        Row {
-            id: cvCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingM
-
-            Column {
-                width: parent.width - micClearVoiceToggle.width - Theme.spacingM
-                spacing: 2
-                anchors.verticalCenter: parent.verticalCenter
-
-                StyledText {
-                    text: root.tr("Очистка голоса (AI Clear Voice / RNNoise)")
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                    width: parent.width
-                }
-
-                StyledText {
-                    text: root.tr("Интеллектуальная фильтрация шума вентиляторов, клавиатуры и комнатного эха")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                }
-            }
-
-            DToggle {
-                id: micClearVoiceToggle
-                anchors.verticalCenter: parent.verticalCenter
-                property bool value: root.loadValue("micClearVoiceEnabled", false)
-                checked: value
-                onValueChanged: checked = value
-                function loadValue() {
-                    value = root.loadValue("micClearVoiceEnabled", false);
-                }
-                onToggled: isChecked => {
-                    value = isChecked;
-                    checked = isChecked;
-                    if (root.isSyncingFromDisk) return;
-                    Quickshell.execDetached([root.ctlBin, "mic-clarity", isChecked ? "on" : "off"]);
-                    root.saveSetting("micClearVoiceEnabled", isChecked);
-                }
-            }
-        }
+    DspFeatureCard {
+        id: micClearVoiceCard
+        root: tabMic.root
+        settingKey: "micClearVoiceEnabled"
+        defaultEnabled: false
+        title: root.tr("Очистка голоса (AI Clear Voice / RNNoise)")
+        description: root.tr("Интеллектуальная фильтрация шума вентиляторов, клавиатуры и комнатного эха")
+        toggleCmd: "mic-clarity"
     }
 
-    Rectangle {
-        width: parent.width
-        implicitHeight: mnCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            micNormToggle.value = root.loadValue("micNormalizationEnabled", false);
-        }
-
-        Row {
-            id: mnCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingM
-
-            Column {
-                width: parent.width - micNormToggle.width - Theme.spacingM
-                spacing: 2
-                anchors.verticalCenter: parent.verticalCenter
-
-                StyledText {
-                    text: root.tr("Авто-нормализация речи (Mic Normalization)")
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                    width: parent.width
-                }
-
-                StyledText {
-                    text: root.tr("Автоматическое выравнивание громкости тихой и громкой речи без искажений")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                }
-            }
-
-            DToggle {
-                id: micNormToggle
-                anchors.verticalCenter: parent.verticalCenter
-                property bool value: root.loadValue("micNormalizationEnabled", false)
-                checked: value
-                onValueChanged: checked = value
-                function loadValue() {
-                    value = root.loadValue("micNormalizationEnabled", false);
-                }
-                onToggled: isChecked => {
-                    value = isChecked;
-                    checked = isChecked;
-                    if (root.isSyncingFromDisk) return;
-                    Quickshell.execDetached([root.ctlBin, "mic-norm", isChecked ? "on" : "off"]);
-                    root.saveSetting("micNormalizationEnabled", isChecked);
-                }
-            }
-        }
+    DspFeatureCard {
+        id: micNormCard
+        root: tabMic.root
+        settingKey: "micNormalizationEnabled"
+        defaultEnabled: false
+        title: root.tr("Авто-нормализация речи (Mic Normalization)")
+        description: root.tr("Автоматическое выравнивание громкости тихой и громкой речи без искажений")
+        toggleCmd: "mic-norm"
     }
 
     // Section: Профили эквалайзера микрофона (Mic EQ Profiles)
@@ -424,65 +282,28 @@ Column {
         }
     }
 
-    // Форма создания нового профиля микрофона
     Rectangle {
+        id: createMicCard
         visible: root.isCreatingMicPreset
         width: parent.width
-        implicitHeight: createMicCol.implicitHeight + Theme.spacingM * 2
+        implicitHeight: newMicCol.implicitHeight + Theme.spacingM * 2
         radius: Theme.cornerRadius
         color: Theme.surfaceContainer
         border.color: Theme.primary
         border.width: 1
 
+        function _submitMic() { root.createNewMicPreset(newMicNameInput.text); newMicNameInput.text = ""; }
+
         Column {
-            id: createMicCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
+            id: newMicCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Theme.spacingM
             spacing: Theme.spacingS
-
-            StyledText {
-                text: root.tr("Создание нового профиля микрофона")
-                font.pixelSize: Theme.fontSizeMedium
-                font.weight: Font.Medium
-                color: Theme.surfaceText
-            }
-
-            DTextField {
-                id: newMicPresetInput
-                width: parent.width
-                placeholderText: root.tr("Введите название (например: Стрим, Радио, Подкаст, Теплый голос...)")
-                onAccepted: {
-                    root.createNewMicPreset(newMicPresetInput.text);
-                    newMicPresetInput.text = "";
-                }
-            }
-
+            StyledText { text: root.tr("Создание нового профиля микрофона"); font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Medium; color: Theme.surfaceText }
+            DTextField { id: newMicNameInput; width: parent.width; placeholderText: root.tr("Введите название (например: Стрим, Радио, Подкаст, Теплый голос...)"); onAccepted: createMicCard._submitMic() }
             Row {
                 spacing: Theme.spacingS
-
-                DButton {
-                    text: root.tr("Создать и настроить")
-                    iconName: "check"
-                    variant: "filled"
-                    buttonHeight: Theme.buttonHeightS
-                    onClicked: {
-                        root.createNewMicPreset(newMicPresetInput.text);
-                        newMicPresetInput.text = "";
-                    }
-                }
-
-                DButton {
-                    text: root.tr("Отмена")
-                    iconName: "close"
-                    variant: "tonal"
-                    buttonHeight: Theme.buttonHeightS
-                    onClicked: {
-                        root.isCreatingMicPreset = false;
-                        newMicPresetInput.text = "";
-                    }
-                }
+                DButton { text: root.tr("Создать и настроить"); iconName: "check"; variant: "filled"; buttonHeight: Theme.buttonHeightS; onClicked: createMicCard._submitMic() }
+                DButton { text: root.tr("Отмена"); iconName: "close"; variant: "tonal"; buttonHeight: Theme.buttonHeightS; onClicked: { newMicNameInput.text = ""; root.isCreatingMicPreset = false; } }
             }
         }
     }
@@ -635,7 +456,6 @@ Column {
                             height: 140
                             active: micPresetCard.isEditingThis
                             source: Qt.resolvedUrl("EqCurveEditor.qml")
-
                             Binding { target: micCurveLoader.item; property: "showBackground"; value: true; when: micCurveLoader.status === Loader.Ready }
                             Binding { target: micCurveLoader.item; property: "topY"; value: 16; when: micCurveLoader.status === Loader.Ready }
                             Binding { target: micCurveLoader.item; property: "trackHeight"; value: 74; when: micCurveLoader.status === Loader.Ready }
@@ -645,20 +465,14 @@ Column {
                             Binding { target: micCurveLoader.item; property: "repaintEnabled"; value: micPresetCard.isEditingThis; when: micCurveLoader.status === Loader.Ready }
                             Binding { target: micCurveLoader.item; property: "bands"; value: root.editingMicBands; when: micCurveLoader.status === Loader.Ready }
                             Binding { target: micCurveLoader.item; property: "freqLabels"; value: root.micFreqLabels; when: micCurveLoader.status === Loader.Ready }
-
                             Connections {
                                 target: micCurveLoader.item
                                 ignoreUnknownSignals: true
-                                function onBandEdited(bandIndex, dbVal) {
-                                    root.setMicBandValue(bandIndex, dbVal);
-                                }
+                                function onBandEdited(bandIndex, dbVal) { root.setMicBandValue(bandIndex, dbVal); }
                             }
-
                             Connections {
                                 target: root
-                                function onMicCanvasRepaintRequested() {
-                                    if (micCurveLoader.item) micCurveLoader.item.requestCurvePaint();
-                                }
+                                function onMicCanvasRepaintRequested() { if (micCurveLoader.item) micCurveLoader.item.requestCurvePaint(); }
                             }
                         }
 

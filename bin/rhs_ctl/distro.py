@@ -99,6 +99,15 @@ def parse_os_release(path=None):
     return info
 
 
+_FAMILY_GROUPS = (
+    ("nixos", {"nixos"}, set()),
+    ("arch", {"arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix", "steamos"}, {"arch"}),
+    ("fedora_group", {"fedora", "nobara", "bazzite", "aurora", "bluefin", "ultramarine", "centos", "rhel", "rocky", "almalinux"}, {"fedora", "rhel"}),
+    ("debian", {"ubuntu", "debian", "linuxmint", "pop", "zorin", "elementary", "kali", "neon", "mx", "antix"}, {"ubuntu", "debian"}),
+    ("void", {"void"}, {"void"}),
+)
+
+
 def detect_distro_info(os_release_path=None):
     """Classify the host Linux distribution into a package-manager family."""
     osr = parse_os_release(os_release_path)
@@ -106,39 +115,17 @@ def detect_distro_info(os_release_path=None):
     id_like = set(osr.get("ID_LIKE", "").lower().split())
     variant = osr.get("VARIANT_ID", "").lower().strip()
     pretty = osr.get("PRETTY_NAME") or osr.get("NAME") or (did.capitalize() if did else "Linux")
-    is_ostree = (
-        os.path.exists("/run/ostree-booted")
-        or variant in ("silverblue", "kinoite", "sericea", "onyx", "bazzite", "ublue")
-        or did in ("bazzite", "aurora", "bluefin")
-    )
-
-    if did == "nixos" or "nixos" in id_like:
-        family = "nixos"
-    elif did in ("arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix", "steamos") or "arch" in id_like:
-        family = "arch"
-    elif (
-        did in ("fedora", "nobara", "bazzite", "aurora", "bluefin", "ultramarine", "centos", "rhel", "rocky", "almalinux")
-        or "fedora" in id_like
-        or "rhel" in id_like
-    ):
-        family = "fedora_ostree" if is_ostree else "fedora"
-    elif (
-        did in ("ubuntu", "debian", "linuxmint", "pop", "zorin", "elementary", "kali", "neon", "mx", "antix")
-        or "ubuntu" in id_like
-        or "debian" in id_like
-    ):
-        family = "debian"
-    elif did.startswith("opensuse") or did in ("sles", "suse") or "opensuse" in id_like or "suse" in id_like:
-        family = "opensuse"
-    elif did == "void" or "void" in id_like:
-        family = "void"
-    elif did == "alpine":
-        family = "alpine"
-    elif did == "gentoo":
-        family = "gentoo"
+    is_ostree = os.path.exists("/run/ostree-booted") or variant in ("silverblue", "kinoite", "sericea", "onyx", "bazzite", "ublue") or did in ("bazzite", "aurora", "bluefin")
+    family = "generic"
+    for fam, ids, likes in _FAMILY_GROUPS:
+        if did in ids or (id_like & likes):
+            family = ("fedora_ostree" if is_ostree else "fedora") if fam == "fedora_group" else fam
+            break
     else:
-        family = "generic"
-
+        if did.startswith("opensuse") or did in ("sles", "suse") or ("opensuse" in id_like or "suse" in id_like):
+            family = "opensuse"
+        elif did in ("alpine", "gentoo"):
+            family = did
     return {"id": did or "linux", "name": pretty, "family": family}
 
 
@@ -147,41 +134,18 @@ def build_distro_install_command(family, missing_keys):
     if not missing_keys:
         return ""
     if family == "nixos":
-        lines = []
-        if "pipewire" in missing_keys or "wireplumber" in missing_keys:
-            lines.append("services.pipewire.enable = true;")
-        if "pactl" in missing_keys:
-            lines.append("services.pipewire.pulse.enable = true;")
-        if "easyeffects" in missing_keys:
-            lines.append("environment.systemPackages = [ pkgs.easyeffects ];")
+        lines = (["services.pipewire.enable = true;"] if ("pipewire" in missing_keys or "wireplumber" in missing_keys) else []) + (["services.pipewire.pulse.enable = true;"] if "pactl" in missing_keys else []) + (["environment.systemPackages = [ pkgs.easyeffects ];"] if "easyeffects" in missing_keys else [])
         return " ".join(lines)
     if family == "fedora_ostree":
-        cmds = []
         base_map = {"pipewire": "pipewire-utils", "pactl": "pulseaudio-utils", "wireplumber": "wireplumber"}
-        base_pkgs = []
-        for k in missing_keys:
-            p = base_map.get(k)
-            if p and p not in base_pkgs:
-                base_pkgs.append(p)
-        if base_pkgs:
-            cmds.append("rpm-ostree install " + " ".join(base_pkgs))
-        if "easyeffects" in missing_keys:
-            cmds.append("flatpak install -y flathub com.github.wwmm.easyeffects")
+        base_pkgs = list(dict.fromkeys(base_map[k] for k in missing_keys if k in base_map))
+        cmds = (["rpm-ostree install " + " ".join(base_pkgs)] if base_pkgs else []) + (["flatpak install -y flathub com.github.wwmm.easyeffects"] if "easyeffects" in missing_keys else [])
         return " && ".join(cmds)
     if family in _DISTRO_PKG_TABLE:
         tpl, pkg_map = _DISTRO_PKG_TABLE[family]
-        pkgs = []
-        for k in missing_keys:
-            for tok in pkg_map.get(k, "").split():
-                if tok not in pkgs:
-                    pkgs.append(tok)
+        pkgs = list(dict.fromkeys(tok for k in missing_keys for tok in pkg_map.get(k, "").split()))
         return tpl.format(pkgs=" ".join(pkgs)) if pkgs else ""
-    fallback = {
-        "pipewire": "pipewire",
-        "pactl": "pactl (pulseaudio-utils / pipewire-pulse)",
-        "wireplumber": "wireplumber",
-        "easyeffects": "easyeffects",
-    }
+    fallback = {"pipewire": "pipewire", "pactl": "pactl (pulseaudio-utils / pipewire-pulse)", "wireplumber": "wireplumber", "easyeffects": "easyeffects"}
     return ", ".join(fallback[k] for k in missing_keys if k in fallback)
 
 
@@ -206,68 +170,39 @@ def _service_is_active(unit_name):
         return False
 
 
+def _build_udev_command(udev_ok, family):
+    if udev_ok:
+        return ""
+    if family == "nixos":
+        return 'services.udev.packages = [ (pkgs.writeTextDir "lib/udev/rules.d/99-razer-blackshark.rules" (builtins.readFile ./assets/99-razer-blackshark.rules)) ];'
+    rules_file = os.path.join(PLUGIN_ASSETS_DIR, "99-razer-blackshark.rules")
+    return f'sudo cp "{rules_file}" /etc/udev/rules.d/99-razer-blackshark.rules && sudo udevadm control --reload-rules && sudo udevadm trigger'
+
+
 def get_system_check(dev_info=None, include_runtime=False):
     """Inspect host distro, audio binaries, EasyEffects backend, and HID udev permissions."""
-    distro = detect_distro_info()
-    ee = get_ee_env()
-
+    distro, ee = detect_distro_info(), get_ee_env()
     checks = {
         "pipewire": bool(shutil.which("pipewire") and shutil.which("pw-link") and shutil.which("pw-dump")),
         "pactl": bool(shutil.which("pactl")),
         "wireplumber": bool(shutil.which("wpctl")),
         "easyeffects": bool(ee["available"]),
     }
-
     missing_keys = [k for k in ("pipewire", "pactl", "wireplumber", "easyeffects") if not checks[k]]
-    install_cmd = build_distro_install_command(distro["family"], missing_keys)
-
-    udev_ok = True
-    if dev_info and dev_info.get("present"):
-        proto = dev_info.get("protocol", "audio_only")
-        if proto != "audio_only" and not dev_info.get("hidraw"):
-            udev_ok = False
-
-    rules_file = os.path.join(PLUGIN_ASSETS_DIR, "99-razer-blackshark.rules")
-    udev_cmd = ""
-    if not udev_ok:
-        if distro["family"] == "nixos":
-            udev_cmd = (
-                'services.udev.packages = [ (pkgs.writeTextDir '
-                '"lib/udev/rules.d/99-razer-blackshark.rules" '
-                "(builtins.readFile ./assets/99-razer-blackshark.rules)) ];"
-            )
-        else:
-            udev_cmd = (
-                f'sudo cp "{rules_file}" /etc/udev/rules.d/99-razer-blackshark.rules '
-                "&& sudo udevadm control --reload-rules && sudo udevadm trigger"
-            )
-
+    udev_ok = not (dev_info and dev_info.get("present") and dev_info.get("protocol", "audio_only") != "audio_only" and not dev_info.get("hidraw"))
     report = {
-        "distro": distro,
-        "checks": checks,
-        "missing_keys": missing_keys,
-        "ee_backend": ee["backend"],
-        "ee_major_version": ee["major_version"],
-        "systemd_user": has_user_systemd(),
-        "udev_ok": udev_ok,
-        "install_command": install_cmd,
-        "udev_command": udev_cmd,
-        "needs_attention": bool(missing_keys) or (not udev_ok),
+        "distro": distro, "checks": checks, "missing_keys": missing_keys,
+        "ee_backend": ee["backend"], "ee_major_version": ee["major_version"], "systemd_user": has_user_systemd(),
+        "udev_ok": udev_ok, "install_command": build_distro_install_command(distro["family"], missing_keys),
+        "udev_command": _build_udev_command(udev_ok, distro["family"]), "needs_attention": bool(missing_keys) or (not udev_ok),
     }
-
     if include_runtime:
-        report["optional_checks"] = {
-            "pw_loopback": bool(shutil.which("pw-loopback")),
-            "pw_play": bool(shutil.which("pw-play")),
-            "pw_metadata": bool(shutil.which("pw-metadata")),
-            "file_dialog": _has_file_dialog_backend(),
-        }
+        report["optional_checks"] = {k: bool(shutil.which(b)) for k, b in (("pw_loopback", "pw-loopback"), ("pw_play", "pw-play"), ("pw_metadata", "pw-metadata"))}
+        report["optional_checks"]["file_dialog"] = _has_file_dialog_backend()
         report["services"] = {
-            "easyeffects_running": is_easyeffects_process_running(),
-            "easyeffects_pipeline_alive": is_easyeffects_pipeline_alive(),
+            "easyeffects_running": is_easyeffects_process_running(), "easyeffects_pipeline_alive": is_easyeffects_pipeline_alive(),
             "volume_sync_active": _service_is_active("blackshark-volume-sync.service"),
-            "spatial_active": _service_is_active(SPATIAL_SERVICE),
-            "dms_settings_path": resolve_dms_settings_path(),
+            "spatial_active": _service_is_active(SPATIAL_SERVICE), "dms_settings_path": resolve_dms_settings_path(),
         }
     return report
 

@@ -9,7 +9,7 @@ from unittest import mock
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN_ROOT, "bin"))
 
-from rhs_ctl import distro, easyeffects, volume_sync  # noqa: E402
+from rhs_ctl import devices, distro, easyeffects, spatial, volume_sync  # noqa: E402
 
 
 class EasyEffectsAndDistroTests(unittest.TestCase):
@@ -48,6 +48,30 @@ class EasyEffectsAndDistroTests(unittest.TestCase):
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source #17"), (False, True))
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source-output #9"), (False, False))
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on client #3"), (False, False))
+
+    def test_spatial_profile_rejects_path_traversal(self):
+        with self.assertRaises(SystemExit) as ctx:
+            spatial.cmd_spatial_profile("../../etc/passwd")
+        self.assertEqual(ctx.exception.code, 1)
+
+    def test_sink_matching_is_exact_and_ignores_unrelated_cards(self):
+        with mock.patch("subprocess.check_output", return_value="1\talsa_output.pci.stereo_2\tPipeWire\ts16le\tRUNNING\n"):
+            self.assertFalse(spatial.is_sink_available("alsa_output.pci.stereo"))
+            self.assertTrue(spatial.is_sink_available("alsa_output.pci.stereo_2"))
+        with (
+            mock.patch.object(devices, "list_pactl_nodes", return_value=[{"name": "alsa_output.hdmi", "desc": "HDMI Audio"}]),
+            mock.patch.object(devices, "load_audio_target", return_value={"sink": "auto", "source": "auto"}),
+            mock.patch("subprocess.check_output", side_effect=FileNotFoundError),
+        ):
+            self.assertIsNone(devices.get_blackshark_sink_name())
+
+    def test_easyeffects_running_proc_fallback_without_pgrep(self):
+        with (
+            mock.patch("shutil.which", return_value=None),
+            mock.patch("os.listdir", return_value=["99999"]),
+            mock.patch.object(easyeffects, "read_text_safe", return_value="easyeffects\n"),
+        ):
+            self.assertTrue(easyeffects.is_easyeffects_process_running())
 
 
 if __name__ == "__main__":

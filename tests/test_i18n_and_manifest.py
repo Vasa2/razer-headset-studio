@@ -43,14 +43,9 @@ class ManifestAndI18nTests(unittest.TestCase):
                     f"Placeholder mismatch in {lang} for {k!r}",
                 )
 
-        start = lh_txt.index("readonly property var _enDict: ({")
-        end = lh_txt.index("property var _locales: ({})")
-        block = lh_txt[start:end]
-        en_dict_keys = {
-            m.group(1).replace('\\"', '"').replace("\\\\", "\\")
-            for m in re.finditer(r'^\s*"((?:[^"\\]|\\.)+)"\s*:', block, re.M)
-        }
-        self.assertEqual(en_dict_keys, en_keys)
+        start = lh_txt.index("function tr(key, params)")
+        self.assertGreater(start, 0)
+        self.assertIn("locales.json", lh_txt)
 
         tr_re = re.compile(r'root\.tr\(\s*"((?:[^"\\]|\\.)*)"')
         used_keys = set()

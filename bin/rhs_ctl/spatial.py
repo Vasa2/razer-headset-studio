@@ -39,7 +39,7 @@ def get_current_default_sink():
 def is_sink_available(sink_name):
     try:
         out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True)
-        return sink_name in out
+        return any(len(line.split()) >= 2 and line.split()[1] == sink_name for line in out.splitlines())
     except Exception:
         return False
 
@@ -73,9 +73,28 @@ def _restart_spatial_service():
     if has_user_systemd():
         subprocess.run(["systemctl", "--user", "restart", SPATIAL_SERVICE], check=False)
     else:
-        subprocess.run(["pkill", "-f", r"pipewire.*spatial-7\.1\.conf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if shutil.which("pkill"):
+            subprocess.run(["pkill", "-u", str(os.getuid()), "-f", r"pipewire.*spatial-7\.1\.conf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.15)
         _start_spatial_service()
+
+
+def _atomic_symlink(target_path, link_path):
+    """Replace a symlink atomically without leaving an absent window."""
+    parent = os.path.dirname(link_path) or "."
+    os.makedirs(parent, exist_ok=True)
+    tmp_link = os.path.join(parent, f".{os.path.basename(link_path)}.{os.getpid()}.tmp")
+    try:
+        if os.path.lexists(tmp_link):
+            os.unlink(tmp_link)
+        os.symlink(target_path, tmp_link)
+        os.replace(tmp_link, link_path)
+    finally:
+        if os.path.lexists(tmp_link):
+            try:
+                os.unlink(tmp_link)
+            except OSError:
+                pass
 
 
 def find_fallback_sink():
@@ -131,38 +150,27 @@ def ensure_wireplumber_routing_clean():
         subprocess.run(["wpctl", "settings", "node.stream.restore-target", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
-
     try:
         ee_cfg = get_ee_env()["db_rc"]
         content = read_text_safe(ee_cfg, "")
         if content and "processAllOutputs=false" not in content:
-            content = re.sub(r"\[StreamOutputs\]\n", "[StreamOutputs]\nprocessAllOutputs=false\n", content)
-            content = re.sub(r"\[EffectsPipelines\]\n", "[EffectsPipelines]\nprocessAllOutputs=false\n", content)
+            content = re.sub(r"\[(StreamOutputs|EffectsPipelines)\]\n", r"[\1]\nprocessAllOutputs=false\n", content)
             if "processAllOutputs=false" not in content:
                 content += "\n[EffectsPipelines]\nprocessAllOutputs=false\n"
             atomic_write_text(ee_cfg, content)
     except Exception:
         pass
-
     try:
         wp_state = os.path.expanduser("~/.local/state/wireplumber/stream-properties")
         if os.path.exists(wp_state):
             with open(wp_state, "r", encoding="utf-8") as f:
                 lines = f.readlines()
-            modified = False
-            new_lines = []
-            for line in lines:
-                if "BlackShark_Sidetone" in line or SPATIAL_OUT_NAME in line:
-                    new_lines.append(line)
-                    continue
-                if '"target":"easyeffects_sink"' in line:
-                    clean = re.sub(r',?\s*"target"\s*:\s*"easyeffects_sink"', "", line)
-                    clean = re.sub(r"\{\s*,", "{", clean)
-                    new_lines.append(clean)
-                    modified = True
-                else:
-                    new_lines.append(line)
-            if modified:
+            new_lines = [
+                line if ("BlackShark_Sidetone" in line or SPATIAL_OUT_NAME in line or '"target":"easyeffects_sink"' not in line)
+                else re.sub(r"\{\s*,", "{", re.sub(r',?\s*"target"\s*:\s*"easyeffects_sink"', "", line))
+                for line in lines
+            ]
+            if new_lines != lines:
                 atomic_write_text(wp_state, "".join(new_lines))
     except Exception:
         pass
@@ -299,101 +307,91 @@ def list_spatial_profiles():
     return list(SPATIAL_PROFILES.values())
 
 
-def cmd_spatial(action, profile_arg=None):
-    act = action.lower().strip()
-    state = load_spatial_state()
+def _spatial_enable(state):
+    ensure_runtime_environment()
+    ensure_wireplumber_routing_clean()
+    ensure_easyeffects_running()
+    patch_spatial_conf_home(os.path.join(CONFIG_DIR, "spatial-7.1.conf"))
+    prof_id = state.get("profile", "razer_thx")
+    target_wav = os.path.join(HRIR_DIR, SPATIAL_PROFILES.get(prof_id, {}).get("file", f"{prof_id}.wav"))
+    if not os.path.exists(target_wav) and not os.path.exists(ACTIVE_HRIR):
+        target_wav = os.path.join(HRIR_DIR, "atmos.wav")
+    if os.path.exists(target_wav):
+        _atomic_symlink(target_wav, ACTIVE_HRIR)
+    if not is_spatial_service_running():
+        _start_spatial_service()
+        time.sleep(0.3)
+    for _ in range(15):
+        if is_spatial_sink_available():
+            break
+        time.sleep(0.1)
+    ensure_spatial_out_linked_to_easyeffects()
+    apply_default_sink(SPATIAL_SINK_NAME)
+    hw_sink = get_blackshark_sink_name()
+    if hw_sink:
+        hw_vol = get_sink_volume_percent(hw_sink)
+        if hw_vol is not None:
+            set_sink_volume_percent(SPATIAL_SINK_NAME, hw_vol)
+        set_sink_muted(SPATIAL_SINK_NAME, is_sink_muted(hw_sink))
+    ensure_volume_sync_service_running()
+    state["enabled"] = True
+    save_spatial_state(state)
+    print(f"OK: Razer Spatial Audio (7.1 Surround) enabled [Profile: {SPATIAL_PROFILES.get(prof_id, {}).get('name', prof_id)}]")
 
-    if act in ("profile", "preset"):
-        if profile_arg:
-            cmd_spatial_profile(profile_arg)
-            return
-        print("Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)", file=sys.stderr)
-        sys.exit(1)
 
-    if act == "test":
-        cmd_spatial_test()
-        return
-
-    if act in ("on", "enable", "1", "true"):
-        ensure_runtime_environment()
-        ensure_wireplumber_routing_clean()
-        ensure_easyeffects_running()
-        patch_spatial_conf_home(os.path.join(CONFIG_DIR, "spatial-7.1.conf"))
-
-        prof_id = state.get("profile", "razer_thx")
-        prof_file = SPATIAL_PROFILES.get(prof_id, {}).get("file", f"{prof_id}.wav")
-        target_wav = os.path.join(HRIR_DIR, prof_file)
-        if not os.path.exists(target_wav) and not os.path.exists(ACTIVE_HRIR):
-            target_wav = os.path.join(HRIR_DIR, "atmos.wav")
-        if os.path.exists(target_wav):
-            if os.path.islink(ACTIVE_HRIR) or os.path.exists(ACTIVE_HRIR):
-                os.remove(ACTIVE_HRIR)
-            os.symlink(target_wav, ACTIVE_HRIR)
-
-        if not is_spatial_service_running():
-            _start_spatial_service()
-            time.sleep(0.3)
-
-        for _ in range(15):
-            if is_spatial_sink_available():
-                break
-            time.sleep(0.1)
-
-        ensure_spatial_out_linked_to_easyeffects()
-        apply_default_sink(SPATIAL_SINK_NAME)
-
+def _spatial_disable(state):
+    ensure_easyeffects_running()
+    fallback = find_fallback_sink()
+    if fallback:
+        apply_default_sink(fallback)
         hw_sink = get_blackshark_sink_name()
-        if hw_sink:
+        if hw_sink and fallback != hw_sink:
             hw_vol = get_sink_volume_percent(hw_sink)
             if hw_vol is not None:
-                set_sink_volume_percent(SPATIAL_SINK_NAME, hw_vol)
-            set_sink_muted(SPATIAL_SINK_NAME, is_sink_muted(hw_sink))
+                set_sink_volume_percent(fallback, hw_vol)
+            set_sink_muted(fallback, is_sink_muted(hw_sink))
+    ensure_volume_sync_service_running()
+    state["enabled"] = False
+    save_spatial_state(state)
+    print(f"OK: Razer Spatial Audio (7.1 Surround) disabled [Default sink restored to: {fallback}]")
 
-        ensure_volume_sync_service_running()
-        state["enabled"] = True
-        save_spatial_state(state)
-        print(f"OK: Razer Spatial Audio (7.1 Surround) enabled [Profile: {SPATIAL_PROFILES.get(prof_id, {}).get('name', prof_id)}]")
 
-    elif act in ("off", "disable", "0", "false"):
-        ensure_easyeffects_running()
-        fallback = find_fallback_sink()
-        if fallback:
-            apply_default_sink(fallback)
-            hw_sink = get_blackshark_sink_name()
-            if hw_sink and fallback != hw_sink:
-                hw_vol = get_sink_volume_percent(hw_sink)
-                if hw_vol is not None:
-                    set_sink_volume_percent(fallback, hw_vol)
-                set_sink_muted(fallback, is_sink_muted(hw_sink))
-
-        ensure_volume_sync_service_running()
-        state["enabled"] = False
-        save_spatial_state(state)
-        print(f"OK: Razer Spatial Audio (7.1 Surround) disabled [Default sink restored to: {fallback}]")
-
-    elif act == "toggle":
-        if get_current_default_sink() == SPATIAL_SINK_NAME:
-            cmd_spatial("off")
-        else:
-            cmd_spatial("on")
-
-    elif act == "status":
-        print(json.dumps(get_spatial_status(), indent=2, ensure_ascii=False))
-
-    else:
-        print(f"Error: Unknown spatial action '{action}'. Use: on, off, toggle, status, profile <name>, test", file=sys.stderr)
+def cmd_spatial(action, profile_arg=None):
+    """Handle spatial audio subcommands (on, off, toggle, status, profile, test)."""
+    act, state = action.lower().strip(), load_spatial_state()
+    if act in ("profile", "preset"):
+        if profile_arg:
+            return cmd_spatial_profile(profile_arg)
+        print("Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)", file=sys.stderr)
         sys.exit(1)
+    if act == "test":
+        return cmd_spatial_test()
+    if act in ("on", "enable", "1", "true"):
+        return _spatial_enable(state)
+    if act in ("off", "disable", "0", "false"):
+        return _spatial_disable(state)
+    if act == "toggle":
+        return cmd_spatial("off" if get_current_default_sink() == SPATIAL_SINK_NAME else "on")
+    if act == "status":
+        print(json.dumps(get_spatial_status(), indent=2, ensure_ascii=False))
+        return
+    print(f"Error: Unknown spatial action '{action}'. Use: on, off, toggle, status, profile <name>, test", file=sys.stderr)
+    sys.exit(1)
 
 
 def cmd_spatial_profile(profile_key):
-    norm_key = profile_key.lower().strip()
+    """Switch active HRIR spatial profile safely within HRIR_DIR."""
+    norm_key = str(profile_key).lower().strip()
     if norm_key not in SPATIAL_PROFILES:
-        custom_file = os.path.join(HRIR_DIR, f"{norm_key}.wav")
-        if not os.path.exists(custom_file):
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", norm_key) or ".." in norm_key:
+            print(f"Error: Invalid spatial profile name '{profile_key}'", file=sys.stderr)
+            sys.exit(1)
+        hrir_root = os.path.realpath(HRIR_DIR)
+        custom_file = os.path.realpath(os.path.join(hrir_root, f"{norm_key}.wav"))
+        if not custom_file.startswith(hrir_root + os.sep) or not os.path.exists(custom_file):
             print(f"Error: Profile '{profile_key}' not found. Available: {', '.join(SPATIAL_PROFILES.keys())}", file=sys.stderr)
             sys.exit(1)
-        wav_file = custom_file
-        prof_name = profile_key
+        wav_file, prof_name = custom_file, profile_key
     else:
         wav_file = os.path.join(HRIR_DIR, SPATIAL_PROFILES[norm_key]["file"])
         prof_name = SPATIAL_PROFILES[norm_key]["name"]
@@ -402,9 +400,7 @@ def cmd_spatial_profile(profile_key):
         print(f"Error: HRIR profile file '{wav_file}' does not exist on disk", file=sys.stderr)
         sys.exit(1)
 
-    if os.path.islink(ACTIVE_HRIR) or os.path.exists(ACTIVE_HRIR):
-        os.remove(ACTIVE_HRIR)
-    os.symlink(wav_file, ACTIVE_HRIR)
+    _atomic_symlink(wav_file, ACTIVE_HRIR)
 
     state = load_spatial_state()
     state["profile"] = norm_key
@@ -423,22 +419,26 @@ def cmd_spatial_profile(profile_key):
 
 
 def cmd_spatial_test():
+    """Play or stop the 8-channel 7.1 surround directional test WAV."""
     try:
-        out = subprocess.check_output(["pgrep", "-f", "channel_test_71.wav"], text=True).strip()
-        pids = [int(p.strip()) for p in out.splitlines() if p.strip()]
-        killed = False
-        for p in pids:
-            if p != os.getpid():
-                try:
-                    os.kill(p, 15)
-                    killed = True
-                except Exception:
-                    pass
-        if killed:
-            print("Stopped existing channel test.")
-            return
+        if shutil.which("pgrep"):
+            out = subprocess.check_output(["pgrep", "-u", str(os.getuid()), "-f", "channel_test_71.wav"], text=True).strip()
+            pids = [int(p.strip()) for p in out.splitlines() if p.strip().isdigit()]
+            killed = False
+            for p in pids:
+                if p != os.getpid():
+                    try:
+                        os.kill(p, 15)
+                        killed = True
+                    except Exception:
+                        pass
+            if killed:
+                return print("Stopped existing channel test.")
     except Exception:
         pass
+    if not shutil.which("pw-play"):
+        print("Error: pw-play is not installed (PipeWire tools missing).", file=sys.stderr)
+        sys.exit(1)
 
     if not os.path.exists(CHANNEL_TEST_WAV):
         try:

@@ -137,181 +137,123 @@ def _match_device_to_target(candidates, target_sink, sinks):
     return best
 
 
-def detect_blackshark_device(force_refresh=False):
-    """Detect connected Razer BlackShark or Kraken hardware across HID, USB, Bluetooth, and PipeWire."""
-    global _ACTIVE_DEVICE_INFO
-    if _ACTIVE_DEVICE_INFO is not None and not force_refresh:
-        return _ACTIVE_DEVICE_INFO
+def _entry_from_registry(reg, vid, pid, hidraw_path, tier):
+    info = dict(reg)
+    info["capabilities"] = dict(reg["capabilities"])
+    info["vid"] = vid[-4:]
+    info["pid"] = pid[-4:]
+    info["hidraw"] = hidraw_path
+    info["present"] = True
+    info["_tier"] = tier
+    return info
 
+
+def _scan_hidraw_candidates(seen_vid_pid):
     candidates = []
-    seen_vid_pid = set()
-
-    for p in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
-        content = read_text_safe(os.path.join(p, "device/uevent"), "")
-        if not content:
-            continue
-        bus, vid, pid, hid_name = parse_hidraw_uevent(content)
-        if bus == "0003" and vid == VID_RAZER:
-            dev_path = f"/dev/{os.path.basename(p)}"
-            rw_path = dev_path if (os.path.exists(dev_path) and os.access(dev_path, os.W_OK)) else None
-            reg = DEVICE_REGISTRY.get((vid, pid))
-            if reg:
-                info = dict(reg)
-                info["capabilities"] = dict(reg["capabilities"])
-                info["vid"] = vid[-4:]
-                info["pid"] = pid[-4:]
-                info["hidraw"] = rw_path
-                info["present"] = True
-                info["_tier"] = 1
-                candidates.append(info)
-                seen_vid_pid.add((vid, pid))
-            else:
-                low_hid = hid_name.lower()
-                if "blackshark" in low_hid or "kraken" in low_hid:
-                    info = _infer_razer_usb_fallback(vid, pid, hid_name, hidraw_path=rw_path, transport="USB HID")
-                    info["_tier"] = 2
-                    candidates.append(info)
-                    seen_vid_pid.add((vid, pid))
-
-    for udir in sorted(glob.glob("/sys/bus/usb/devices/*")):
-        v_raw = read_text_safe(os.path.join(udir, "idVendor"), "").strip().upper()
-        p_raw = read_text_safe(os.path.join(udir, "idProduct"), "").strip().upper()
-        if not v_raw or not p_raw:
-            continue
-        v_hex = "0000" + v_raw
-        p_hex = "0000" + p_raw
-        if (v_hex, p_hex) in seen_vid_pid:
-            continue
-        reg = DEVICE_REGISTRY.get((v_hex, p_hex))
-        if reg:
-            info = dict(reg)
-            info["capabilities"] = dict(reg["capabilities"])
-            info["vid"] = v_hex[-4:]
-            info["pid"] = p_hex[-4:]
-            info["hidraw"] = None
-            info["present"] = True
-            info["_tier"] = 3
-            candidates.append(info)
-            seen_vid_pid.add((v_hex, p_hex))
-        elif v_hex == VID_RAZER:
-            prod_name = read_text_safe(os.path.join(udir, "product"), "").strip()
-            low_prod = prod_name.lower()
-            if "blackshark" in low_prod or "kraken" in low_prod:
-                info = _infer_razer_usb_fallback(v_hex, p_hex, prod_name, hidraw_path=None, transport="USB Audio")
-                info["_tier"] = 4
-                candidates.append(info)
-                seen_vid_pid.add((v_hex, p_hex))
-
     for p in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         content = read_text_safe(os.path.join(p, "device/uevent"), "")
         if not content:
             continue
         bus, vid, pid, hid_name = parse_hidraw_uevent(content)
         low_hid = hid_name.lower()
-        if bus == "0005" and ("blackshark" in low_hid or "kraken" in low_hid or vid == VID_RAZER):
-            is_kraken = "kraken" in low_hid
-            series = "kraken" if is_kraken else "blackshark"
+        if bus == "0003" and vid == VID_RAZER:
+            dev_path = f"/dev/{os.path.basename(p)}"
+            rw_path = dev_path if (os.path.exists(dev_path) and os.access(dev_path, os.W_OK)) else None
+            reg = DEVICE_REGISTRY.get((vid, pid))
+            if reg:
+                candidates.append(_entry_from_registry(reg, vid, pid, rw_path, 1))
+                seen_vid_pid.add((vid, pid))
+            elif "blackshark" in low_hid or "kraken" in low_hid:
+                info = _infer_razer_usb_fallback(vid, pid, hid_name, hidraw_path=rw_path, transport="USB HID")
+                info["_tier"] = 2
+                candidates.append(info)
+                seen_vid_pid.add((vid, pid))
+        elif bus == "0005" and ("blackshark" in low_hid or "kraken" in low_hid or vid == VID_RAZER):
+            series = "kraken" if "kraken" in low_hid else "blackshark"
             candidates.append({
-                "id": f"{series}_bt",
-                "series": series,
-                "name": hid_name or ("Razer Kraken (Bluetooth)" if is_kraken else "Razer BlackShark (Bluetooth)"),
-                "vid": vid[-4:] if vid else "",
-                "pid": pid[-4:] if pid else "",
-                "transport": "Bluetooth",
-                "protocol": "audio_only",
-                "domain": 0x00,
-                "hidraw": None,
-                "present": True,
-                "capabilities": _caps(battery=True, charging=False, hw_eq=False),
-                "_tier": 5,
+                "id": f"{series}_bt", "series": series,
+                "name": hid_name or ("Razer Kraken (Bluetooth)" if series == "kraken" else "Razer BlackShark (Bluetooth)"),
+                "vid": vid[-4:] if vid else "", "pid": pid[-4:] if pid else "",
+                "transport": "Bluetooth", "protocol": "audio_only", "domain": 0x00,
+                "hidraw": None, "present": True, "capabilities": _caps(battery=True, charging=False, hw_eq=False), "_tier": 5,
             })
+    return candidates
 
-    target = load_audio_target()
-    target_sink = target.get("sink", "auto")
+
+def _scan_usb_candidates(seen_vid_pid):
+    candidates = []
+    for udir in sorted(glob.glob("/sys/bus/usb/devices/*")):
+        v_raw = read_text_safe(os.path.join(udir, "idVendor"), "").strip().upper()
+        p_raw = read_text_safe(os.path.join(udir, "idProduct"), "").strip().upper()
+        if not v_raw or not p_raw:
+            continue
+        v_hex, p_hex = "0000" + v_raw, "0000" + p_raw
+        if (v_hex, p_hex) in seen_vid_pid:
+            continue
+        reg = DEVICE_REGISTRY.get((v_hex, p_hex))
+        if reg:
+            candidates.append(_entry_from_registry(reg, v_hex, p_hex, None, 3))
+            seen_vid_pid.add((v_hex, p_hex))
+        elif v_hex == VID_RAZER:
+            prod_name = read_text_safe(os.path.join(udir, "product"), "").strip()
+            if "blackshark" in prod_name.lower() or "kraken" in prod_name.lower():
+                info = _infer_razer_usb_fallback(v_hex, p_hex, prod_name, hidraw_path=None, transport="USB Audio")
+                info["_tier"] = 4
+                candidates.append(info)
+                seen_vid_pid.add((v_hex, p_hex))
+    return candidates
+
+
+def _detect_from_pipewire_sinks(sinks, target_sink):
+    razer_sinks = [s for s in sinks if any(k in s["name"].lower() or k in s["desc"].lower() for k in ("blackshark", "kraken", "razer"))]
+    if razer_sinks:
+        s = sorted(razer_sinks, key=lambda x: 1 if "chat" in (x["name"] + x["desc"]).lower() else 0)[0]
+        low_n, low_d = s["name"].lower(), s["desc"].lower()
+        is_bt, is_kraken = low_n.startswith("bluez_"), ("kraken" in low_n or "kraken" in low_d)
+        series = "kraken" if is_kraken else "blackshark"
+        return {
+            "id": f"{series}_bt" if is_bt else f"{series}_pipewire", "series": series,
+            "name": s["desc"] if ("blackshark" in low_d or "kraken" in low_d) else ("Razer Kraken" if is_kraken else "Razer BlackShark"),
+            "vid": "1532", "pid": "", "transport": "Bluetooth" if is_bt else "USB / Audio",
+            "protocol": "audio_only", "domain": 0x00, "hidraw": None, "present": True,
+            "capabilities": _caps(battery=is_bt, charging=False, hw_eq=False, haptics=any(k in low_d for k in ("hypersense", "v3 pro", "v4 pro")), game_chat_mix=("tournament" in low_d)),
+        }
+    if target_sink != "auto":
+        matched = next((s for s in sinks if s["name"] == target_sink), None)
+        if matched is not None:
+            is_kraken = "kraken" in (matched.get("desc", "") + matched.get("name", "")).lower()
+            series = "kraken" if is_kraken else "blackshark"
+            return {
+                "id": f"{series}_analog", "series": series,
+                "name": "Razer Kraken (3.5mm / Analog)" if is_kraken else "Razer BlackShark (3.5mm / Analog)",
+                "vid": "", "pid": "", "transport": "3.5mm / Analog",
+                "protocol": "audio_only", "domain": 0x00, "hidraw": None, "present": True, "capabilities": _caps(),
+            }
+    return None
+
+
+def detect_blackshark_device(force_refresh=False):
+    """Detect connected Razer BlackShark or Kraken hardware across HID, USB, Bluetooth, and PipeWire."""
+    global _ACTIVE_DEVICE_INFO
+    if _ACTIVE_DEVICE_INFO is not None and not force_refresh:
+        return _ACTIVE_DEVICE_INFO
+    seen = set()
+    candidates = _scan_hidraw_candidates(seen) + _scan_usb_candidates(seen)
+    target_sink = load_audio_target().get("sink", "auto")
     sinks = list_pactl_nodes("sinks") if (candidates and target_sink != "auto") or not candidates else []
-
     if candidates:
-        chosen = _match_device_to_target(candidates, target_sink, sinks)
-        if chosen is None:
-            candidates.sort(key=lambda c: (c.get("_tier", 99), 0 if c.get("hidraw") else 1))
-            chosen = candidates[0]
-        chosen.pop("_tier", None)
+        chosen = _match_device_to_target(candidates, target_sink, sinks) or sorted(
+            candidates, key=lambda c: (c.get("_tier", 99), 0 if c.get("hidraw") else 1)
+        )[0]
         for c in candidates:
             c.pop("_tier", None)
         set_default_domain(chosen.get("domain", 0x80))
         _ACTIVE_DEVICE_INFO = chosen
         return chosen
-
-    razer_sinks = []
-    for s in sinks:
-        low_n = s["name"].lower()
-        low_d = s["desc"].lower()
-        if any(k in low_n or k in low_d for k in ("blackshark", "kraken", "razer")):
-            razer_sinks.append(s)
-    if razer_sinks:
-        s = sorted(razer_sinks, key=lambda x: (1 if "chat" in (x["name"] + x["desc"]).lower() else 0))[0]
-        low_n = s["name"].lower()
-        low_d = s["desc"].lower()
-        is_bt = low_n.startswith("bluez_")
-        is_kraken = ("kraken" in low_n or "kraken" in low_d)
-        series = "kraken" if is_kraken else "blackshark"
-        default_title = "Razer Kraken" if is_kraken else "Razer BlackShark"
-        info = {
-            "id": f"{series}_bt" if is_bt else f"{series}_pipewire",
-            "series": series,
-            "name": s["desc"] if ("blackshark" in low_d or "kraken" in low_d) else default_title,
-            "vid": "1532",
-            "pid": "",
-            "transport": "Bluetooth" if is_bt else "USB / Audio",
-            "protocol": "audio_only",
-            "domain": 0x00,
-            "hidraw": None,
-            "present": True,
-            "capabilities": _caps(
-                battery=is_bt,
-                charging=False,
-                hw_eq=False,
-                haptics=any(k in low_d for k in ("hypersense", "v3 pro", "v4 pro")),
-                game_chat_mix=("tournament" in low_d),
-            ),
-        }
-        _ACTIVE_DEVICE_INFO = info
-        return info
-
-    if target_sink != "auto":
-        matched_sink = next((s for s in sinks if s["name"] == target["sink"]), None)
-        if matched_sink is not None:
-            low_d = matched_sink.get("desc", "").lower()
-            is_kraken = "kraken" in low_d or "kraken" in matched_sink.get("name", "").lower()
-            series = "kraken" if is_kraken else "blackshark"
-            info = {
-                "id": f"{series}_analog",
-                "series": series,
-                "name": "Razer Kraken (3.5mm / Analog)" if is_kraken else "Razer BlackShark (3.5mm / Analog)",
-                "vid": "",
-                "pid": "",
-                "transport": "3.5mm / Analog",
-                "protocol": "audio_only",
-                "domain": 0x00,
-                "hidraw": None,
-                "present": True,
-                "capabilities": _caps(),
-            }
-            _ACTIVE_DEVICE_INFO = info
-            return info
-
-    info = {
-        "id": "blackshark_unplugged",
-        "series": "blackshark",
-        "name": "Razer Headset",
-        "vid": "1532",
-        "pid": "",
-        "transport": "",
-        "protocol": "none",
-        "domain": 0x80,
-        "hidraw": None,
-        "present": False,
-        "capabilities": _caps(battery=True, charging=True, hw_eq=False),
+    info = _detect_from_pipewire_sinks(sinks, target_sink) or {
+        "id": "blackshark_unplugged", "series": "blackshark", "name": "Razer Headset",
+        "vid": "1532", "pid": "", "transport": "", "protocol": "none", "domain": 0x80,
+        "hidraw": None, "present": False, "capabilities": _caps(battery=True, charging=True, hw_eq=False),
     }
     _ACTIVE_DEVICE_INFO = info
     return info
@@ -398,8 +340,6 @@ def get_blackshark_sink_name():
                                     return insp_line.split("=")[1].strip().strip('"')
     except Exception:
         pass
-    if nodes:
-        return nodes[0]["name"]
     return None
 
 
@@ -426,75 +366,62 @@ def cmd_list_audio_devices():
     }, ensure_ascii=False))
 
 
-def cmd_probe_hid():
-    dev_info = detect_blackshark_device()
-    hid_nodes = []
+def _probe_hidraw_nodes():
+    nodes = []
     for p in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         content = read_text_safe(os.path.join(p, "device/uevent"), "")
         if not content:
             continue
         bus, vid, pid, hid_name = parse_hidraw_uevent(content)
-        low_name = hid_name.lower()
-        if vid == VID_RAZER or "blackshark" in low_name or "kraken" in low_name:
-            dev_path = f"/dev/{os.path.basename(p)}"
-            rdesc_path = os.path.join(p, "device/report_descriptor")
-            rdesc_len = 0
-            rdesc_head = ""
-            if os.path.exists(rdesc_path):
-                try:
-                    with open(rdesc_path, "rb") as rf:
-                        raw = rf.read()
-                    rdesc_len = len(raw)
-                    rdesc_head = raw[:16].hex()
-                except Exception:
-                    pass
-            hid_nodes.append({
-                "node": dev_path,
-                "bus": bus,
-                "vid": vid,
-                "pid": pid,
-                "name": hid_name,
-                "writable": os.access(dev_path, os.W_OK),
-                "report_desc_bytes": rdesc_len,
-                "report_desc_head": rdesc_head,
-                "registry_match": (vid, pid) in DEVICE_REGISTRY,
-            })
+        if vid != VID_RAZER and "blackshark" not in hid_name.lower() and "kraken" not in hid_name.lower():
+            continue
+        dev_path = f"/dev/{os.path.basename(p)}"
+        rdesc_len, rdesc_head = 0, ""
+        try:
+            with open(os.path.join(p, "device/report_descriptor"), "rb") as rf:
+                raw = rf.read()
+            rdesc_len, rdesc_head = len(raw), raw[:16].hex()
+        except Exception:
+            pass
+        nodes.append({
+            "node": dev_path, "bus": bus, "vid": vid, "pid": pid, "name": hid_name,
+            "writable": os.access(dev_path, os.W_OK), "report_desc_bytes": rdesc_len,
+            "report_desc_head": rdesc_head, "registry_match": (vid, pid) in DEVICE_REGISTRY,
+        })
+    return nodes
 
-    usb_devices = []
+
+def _probe_usb_and_power_nodes():
+    usb_devices, power_nodes = [], []
     for udir in sorted(glob.glob("/sys/bus/usb/devices/*")):
         vid_raw = read_text_safe(os.path.join(udir, "idVendor"), "").strip().upper()
         pid_raw = read_text_safe(os.path.join(udir, "idProduct"), "").strip().upper()
-        if not vid_raw or not pid_raw or vid_raw != "1532":
-            continue
-        usb_devices.append({
-            "sysfs": os.path.basename(udir),
-            "vid": vid_raw,
-            "pid": pid_raw,
-            "product": read_text_safe(os.path.join(udir, "product"), "").strip(),
-            "manufacturer": read_text_safe(os.path.join(udir, "manufacturer"), "").strip(),
-            "registry_match": ("0000" + vid_raw, "0000" + pid_raw) in DEVICE_REGISTRY,
-        })
-
-    power_nodes = []
+        if vid_raw == "1532" and pid_raw:
+            usb_devices.append({
+                "sysfs": os.path.basename(udir), "vid": vid_raw, "pid": pid_raw,
+                "product": read_text_safe(os.path.join(udir, "product"), "").strip(),
+                "manufacturer": read_text_safe(os.path.join(udir, "manufacturer"), "").strip(),
+                "registry_match": ("0000" + vid_raw, "0000" + pid_raw) in DEVICE_REGISTRY,
+            })
     for p in sorted(glob.glob("/sys/class/power_supply/*")):
-        bn = os.path.basename(p)
-        mname = read_text_safe(os.path.join(p, "model_name"), "").strip()
+        bn, mname = os.path.basename(p), read_text_safe(os.path.join(p, "model_name"), "").strip()
         if any(k in (bn + " " + mname).lower() for k in ("razer", "blackshark", "kraken")):
             cap_txt = read_text_safe(os.path.join(p, "capacity"), "").strip()
-            cap_val = int(cap_txt) if cap_txt.isdigit() else None
             power_nodes.append({
-                "node": bn,
-                "model_name": mname,
-                "capacity": cap_val,
+                "node": bn, "model_name": mname, "capacity": int(cap_txt) if cap_txt.isdigit() else None,
                 "status": read_text_safe(os.path.join(p, "status"), "").strip(),
             })
+    return usb_devices, power_nodes
 
-    report = {
-        "detected": dev_info,
-        "hidraw_nodes": hid_nodes,
+
+def cmd_probe_hid():
+    """Print diagnostic JSON for connected Razer HID, USB, power supply, and PipeWire nodes."""
+    usb_devices, power_nodes = _probe_usb_and_power_nodes()
+    print(json.dumps({
+        "detected": detect_blackshark_device(),
+        "hidraw_nodes": _probe_hidraw_nodes(),
         "usb_devices": usb_devices,
         "power_supply_nodes": power_nodes,
         "audio_sinks": list_pactl_nodes("sinks"),
         "audio_sources": list_pactl_nodes("sources"),
-    }
-    print(json.dumps(report, indent=2, ensure_ascii=False))
+    }, indent=2, ensure_ascii=False))

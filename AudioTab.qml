@@ -9,12 +9,319 @@ import qs.Modules.Plugins
 Column {
     id: tabAudio
     required property var root
-    property alias bassBoostToggle: bassBoostToggle
-    property alias bassBoostSlider: bassBoostSlider
-    property alias voiceClarityToggle: voiceClarityToggle
-    property alias voiceClaritySlider: voiceClaritySlider
-    property alias soundNormToggle: soundNormToggle
-    property alias soundNormSlider: soundNormSlider
+
+    component DspFeatureCard : Rectangle {
+        id: card
+        required property var root
+        required property string settingKey
+        required property bool defaultEnabled
+        required property string title
+        required property string description
+        required property string toggleCmd
+
+        property bool hasSlider: false
+        property string sliderSettingKey: ""
+        property real defaultLevel: 4
+        property real sliderMin: 1
+        property real sliderMax: 15
+        property string sliderUnit: ""
+        property string sliderIcon: "tune"
+        property string sliderCmd: ""
+        property string sliderCmdSub: "set"
+        property var levelNormalizer: null
+
+        property alias toggleItem: featureToggle
+        property alias sliderItem: featureSlider
+
+        width: parent.width
+        implicitHeight: cardCol.implicitHeight + Theme.spacingM * 2
+        height: implicitHeight
+        radius: Theme.cornerRadius
+        color: Theme.surfaceContainer
+        border.width: 1
+        border.color: Theme.outlineVariant
+
+        function _normLevel(v) { return card.levelNormalizer ? card.levelNormalizer(v) : v; }
+        function loadValue() {
+            featureToggle.value = card.root.loadValue(card.settingKey, card.defaultEnabled);
+            if (card.hasSlider) featureSlider.value = card._normLevel(card.root.loadValue(card.sliderSettingKey, card.defaultLevel));
+        }
+
+        Column {
+            id: cardCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spacingM
+            spacing: Theme.spacingS
+
+            Row {
+                width: parent.width
+                spacing: Theme.spacingM
+
+                Column {
+                    width: parent.width - featureToggle.width - Theme.spacingM
+                    spacing: 2
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    StyledText {
+                        text: card.title
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.weight: Font.Medium
+                        color: Theme.surfaceText
+                        width: parent.width
+                    }
+
+                    StyledText {
+                        text: card.description
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                DToggle {
+                    id: featureToggle
+                    anchors.verticalCenter: parent.verticalCenter
+                    property bool value: card.root.loadValue(card.settingKey, card.defaultEnabled)
+                    checked: value
+                    onValueChanged: checked = value
+                    function loadValue() { value = card.root.loadValue(card.settingKey, card.defaultEnabled); }
+                    onToggled: isChecked => {
+                        value = isChecked;
+                        checked = isChecked;
+                        if (card.root.isSyncingFromDisk) return;
+                        Quickshell.execDetached([card.root.ctlBin, card.toggleCmd, isChecked ? "on" : "off"]);
+                        card.root.saveSetting(card.settingKey, isChecked);
+                    }
+                }
+            }
+
+            Item {
+                visible: card.hasSlider
+                width: parent.width
+                implicitHeight: card.hasSlider ? featureSlider.implicitHeight : 0
+                opacity: featureToggle.checked ? 1.0 : 0.35
+                enabled: featureToggle.checked
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                DSlider {
+                    id: featureSlider
+                    width: parent.width
+                    minimum: card.sliderMin
+                    maximum: card.sliderMax
+                    unit: card.sliderUnit
+                    startIcon: card.sliderIcon
+                    wheelEnabled: false
+                    upDownKeysStep: false
+                    value: card.hasSlider ? card._normLevel(card.root.loadValue(card.sliderSettingKey, card.defaultLevel)) : 0
+                    function loadValue() {
+                        if (card.hasSlider) value = card._normLevel(card.root.loadValue(card.sliderSettingKey, card.defaultLevel));
+                    }
+                    onSliderValueChanged: newValue => {
+                        if (!card.hasSlider) return;
+                        value = newValue;
+                        if (card.root.isSyncingFromDisk) return;
+                        var rounded = Math.round(newValue);
+                        var cmd = [card.root.ctlBin, card.sliderCmd];
+                        if (card.sliderCmdSub !== "") cmd.push(card.sliderCmdSub);
+                        cmd.push(String(rounded));
+                        Quickshell.execDetached(cmd);
+                        card.root.saveSetting(card.sliderSettingKey, rounded);
+                    }
+                }
+            }
+        }
+    }
+
+    component EqCurveLoader : Loader {
+        id: eqLoader
+        required property var bands
+        required property var freqLabels
+        required property real minDb
+        required property real maxDb
+        property bool showBackground: true
+        property real topY: 16
+        property real trackHeight: 74
+        property bool integerMode: true
+        property bool repaintEnabled: true
+        signal bandEdited(int bandIndex, real dbVal)
+
+        width: parent.width
+        height: showBackground ? 140 : 120
+        source: Qt.resolvedUrl("EqCurveEditor.qml")
+        function requestCurvePaint() { if (item) item.requestCurvePaint(); }
+
+        Binding { target: eqLoader.item; property: "showBackground"; value: eqLoader.showBackground; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "topY"; value: eqLoader.topY; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "trackHeight"; value: eqLoader.trackHeight; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "minDb"; value: eqLoader.minDb; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "maxDb"; value: eqLoader.maxDb; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "integerMode"; value: eqLoader.integerMode; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "repaintEnabled"; value: eqLoader.repaintEnabled; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "bands"; value: eqLoader.bands; when: eqLoader.status === Loader.Ready }
+        Binding { target: eqLoader.item; property: "freqLabels"; value: eqLoader.freqLabels; when: eqLoader.status === Loader.Ready }
+        Connections {
+            target: eqLoader.item
+            ignoreUnknownSignals: true
+            function onBandEdited(bandIndex, dbVal) { eqLoader.bandEdited(bandIndex, dbVal); }
+        }
+    }
+
+    component PresetCreateForm : Rectangle {
+        id: formCard
+        required property string title
+        required property string placeholder
+        required property string createLabel
+        required property string cancelLabel
+        signal submitted(string name)
+        signal cancelled()
+
+        width: parent.width
+        implicitHeight: formCol.implicitHeight + Theme.spacingM * 2
+        radius: Theme.cornerRadius
+        color: Theme.surfaceContainer
+        border.color: Theme.primary
+        border.width: 1
+
+        function _submit() {
+            formCard.submitted(nameInput.text);
+            nameInput.text = "";
+        }
+
+        Column {
+            id: formCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spacingM
+            spacing: Theme.spacingS
+
+            StyledText { text: formCard.title; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Medium; color: Theme.surfaceText }
+            DTextField { id: nameInput; width: parent.width; placeholderText: formCard.placeholder; onAccepted: formCard._submit() }
+            Row {
+                spacing: Theme.spacingS
+                DButton { text: formCard.createLabel; iconName: "check"; variant: "filled"; buttonHeight: Theme.buttonHeightS; onClicked: formCard._submit() }
+                DButton {
+                    text: formCard.cancelLabel
+                    iconName: "close"
+                    variant: "tonal"
+                    buttonHeight: Theme.buttonHeightS
+                    onClicked: { nameInput.text = ""; formCard.cancelled(); }
+                }
+            }
+        }
+    }
+
+    component PresetCardHeader : Item {
+        id: hdr
+        required property var modelData
+        required property int rowIndex
+        required property int totalCount
+        required property string iconName
+        required property bool isActive
+        required property string activeBadgeText
+        required property bool isEditing
+        signal selected()
+        signal editToggled()
+        signal visibilityToggled()
+        signal moveUp()
+        signal moveDown()
+        signal deleted()
+
+        width: parent.width
+        height: 32
+
+        Row {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingS
+
+            DIcon {
+                name: hdr.modelData.visible ? hdr.iconName : "visibility_off"
+                size: Theme.fontSizeSmall
+                color: hdr.modelData.visible ? Theme.primary : Theme.surfaceTextAlpha
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            StyledText {
+                text: root.tr(((hdr.modelData.label ? hdr.modelData.label : hdr.modelData.id) || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim())
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Font.Medium
+                color: hdr.modelData.visible ? Theme.surfaceText : Theme.surfaceTextAlpha
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                height: 18
+                width: typeLbl.implicitWidth + 8
+                radius: 4
+                color: hdr.modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
+                StyledText {
+                    id: typeLbl
+                    anchors.centerIn: parent
+                    text: hdr.modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
+                    font.pixelSize: Theme.fontSizeXSmall - 1
+                    font.weight: Font.Medium
+                    color: hdr.modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
+                }
+            }
+            Rectangle {
+                visible: hdr.isActive
+                anchors.verticalCenter: parent.verticalCenter
+                height: 18
+                width: actLbl.implicitWidth + 8
+                radius: 4
+                color: Theme.primaryContainer
+                StyledText {
+                    id: actLbl
+                    anchors.centerIn: parent
+                    text: hdr.activeBadgeText
+                    font.pixelSize: Theme.fontSizeXSmall - 1
+                    font.weight: Font.Bold
+                    color: Theme.onPrimaryContainer
+                }
+            }
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXS
+
+            DButton {
+                text: hdr.isActive ? root.tr("Активен") : root.tr("Выбрать")
+                iconName: hdr.isActive ? "check_circle" : "play_arrow"
+                variant: hdr.isActive ? "filled" : "tonal"
+                buttonHeight: Theme.buttonHeightXS
+                onClicked: hdr.selected()
+            }
+            DButton {
+                text: hdr.isEditing ? root.tr("Свернуть") : root.tr("Настроить")
+                iconName: hdr.isEditing ? "expand_less" : "tune"
+                variant: hdr.isEditing ? "filled" : "tonal"
+                buttonHeight: Theme.buttonHeightXS
+                onClicked: hdr.editToggled()
+            }
+            DButton {
+                text: hdr.modelData.visible ? root.tr("В трее") : root.tr("Скрыт")
+                iconName: hdr.modelData.visible ? "visibility" : "visibility_off"
+                variant: hdr.modelData.visible ? "filled" : "tonal"
+                buttonHeight: Theme.buttonHeightXS
+                onClicked: hdr.visibilityToggled()
+            }
+            DButton { iconName: "keyboard_arrow_up"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; enabled: hdr.rowIndex > 0; onClicked: hdr.moveUp() }
+            DButton { iconName: "keyboard_arrow_down"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; enabled: hdr.rowIndex < hdr.totalCount - 1; onClicked: hdr.moveDown() }
+            DButton { visible: !hdr.modelData.builtin; iconName: "delete"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; onClicked: hdr.deleted() }
+        }
+    }
+
+    property alias bassBoostToggle: bassBoostCard.toggleItem
+    property alias bassBoostSlider: bassBoostCard.sliderItem
+    property alias voiceClarityToggle: voiceClarityCard.toggleItem
+    property alias voiceClaritySlider: voiceClarityCard.sliderItem
+    property alias soundNormToggle: soundNormCard.toggleItem
+    property alias soundNormSlider: soundNormCard.sliderItem
     property alias spatialAudioToggle: spatialAudioToggle
     width: parent ? parent.width : 0
     visible: root.selectedTab === 1
@@ -33,304 +340,59 @@ Column {
         color: Theme.surfaceText
     }
 
-    // --- 1. Bass Boost ---
-    Rectangle {
+    DspFeatureCard {
         id: bassBoostCard
-        width: parent.width
-        implicitHeight: bbCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            bassBoostToggle.value = root.loadValue("bassBoostEnabled", false);
-            bassBoostSlider.value = root.loadValue("bassBoostLevel", 5);
-        }
-
-        Column {
-            id: bbCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingS
-
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-
-                Column {
-                    width: parent.width - bassBoostToggle.width - Theme.spacingM
-                    spacing: 2
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    StyledText {
-                        text: root.tr("Bass Boost (Насыщение басов)")
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Font.Medium
-                        color: Theme.surfaceText
-                        width: parent.width
-                    }
-
-                    StyledText {
-                        text: root.tr("Студийное насыщение суб-баса гармониками до 100 Гц без искажения средних и высоких частот")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                DToggle {
-                    id: bassBoostToggle
-                    anchors.verticalCenter: parent.verticalCenter
-                    property bool value: root.loadValue("bassBoostEnabled", false)
-                    checked: value
-                    onValueChanged: checked = value
-                    function loadValue() {
-                        value = root.loadValue("bassBoostEnabled", false);
-                    }
-                    onToggled: isChecked => {
-                        value = isChecked;
-                        checked = isChecked;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "bass-boost", isChecked ? "on" : "off"]);
-                        root.saveSetting("bassBoostEnabled", isChecked);
-                    }
-                }
-            }
-
-            Item {
-                width: parent.width
-                implicitHeight: bassBoostSlider.implicitHeight
-                opacity: bassBoostToggle.checked ? 1.0 : 0.35
-                enabled: bassBoostToggle.checked
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-
-                DSlider {
-                    id: bassBoostSlider
-                    width: parent.width
-                    minimum: 1
-                    maximum: 15
-                    unit: root.tr(" дБ")
-                    startIcon: "graphic_eq"
-                    wheelEnabled: false
-                    upDownKeysStep: false
-                    value: root.loadValue("bassBoostLevel", 5)
-                    function loadValue() {
-                        value = root.loadValue("bassBoostLevel", 5);
-                    }
-                    onSliderValueChanged: newValue => {
-                        value = newValue;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "bass-boost", "set", String(newValue)]);
-                        root.saveSetting("bassBoostLevel", newValue);
-                    }
-                }
-            }
-        }
+        root: tabAudio.root
+        settingKey: "bassBoostEnabled"
+        defaultEnabled: false
+        title: root.tr("Bass Boost (Насыщение басов)")
+        description: root.tr("Студийное насыщение суб-баса гармониками до 100 Гц без искажения средних и высоких частот")
+        toggleCmd: "bass-boost"
+        hasSlider: true
+        sliderSettingKey: "bassBoostLevel"
+        defaultLevel: 5
+        sliderMin: 1
+        sliderMax: 15
+        sliderUnit: root.tr(" дБ")
+        sliderIcon: "graphic_eq"
+        sliderCmd: "bass-boost"
     }
 
-    // --- 2. Voice Clarity ---
-    Rectangle {
+    DspFeatureCard {
         id: voiceClarityCard
-        width: parent.width
-        implicitHeight: vcCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            voiceClarityToggle.value = root.loadValue("voiceClarityEnabled", false);
-            voiceClaritySlider.value = root.loadValue("voiceClarityLevel", 4);
-        }
-
-        Column {
-            id: vcCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingS
-
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-
-                Column {
-                    width: parent.width - voiceClarityToggle.width - Theme.spacingM
-                    spacing: 2
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    StyledText {
-                        text: root.tr("Voice Clarity (Четкость речи тиммейтов)")
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Font.Medium
-                        color: Theme.surfaceText
-                        width: parent.width
-                    }
-
-                    StyledText {
-                        text: root.tr("Студийное выделение диапазона человеческой речи (1–4 кГц) в играх и Discord")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                DToggle {
-                    id: voiceClarityToggle
-                    anchors.verticalCenter: parent.verticalCenter
-                    property bool value: root.loadValue("voiceClarityEnabled", false)
-                    checked: value
-                    onValueChanged: checked = value
-                    function loadValue() {
-                        value = root.loadValue("voiceClarityEnabled", false);
-                    }
-                    onToggled: isChecked => {
-                        value = isChecked;
-                        checked = isChecked;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "voice-clarity", isChecked ? "on" : "off"]);
-                        root.saveSetting("voiceClarityEnabled", isChecked);
-                    }
-                }
-            }
-
-            Item {
-                width: parent.width
-                implicitHeight: voiceClaritySlider.implicitHeight
-                opacity: voiceClarityToggle.checked ? 1.0 : 0.35
-                enabled: voiceClarityToggle.checked
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-
-                DSlider {
-                    id: voiceClaritySlider
-                    width: parent.width
-                    minimum: 1
-                    maximum: 15
-                    unit: root.tr(" дБ")
-                    startIcon: "record_voice_over"
-                    wheelEnabled: false
-                    upDownKeysStep: false
-                    value: root.loadValue("voiceClarityLevel", 4)
-                    function loadValue() {
-                        value = root.loadValue("voiceClarityLevel", 4);
-                    }
-                    onSliderValueChanged: newValue => {
-                        value = newValue;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "voice-clarity", "set", String(newValue)]);
-                        root.saveSetting("voiceClarityLevel", newValue);
-                    }
-                }
-            }
-        }
+        root: tabAudio.root
+        settingKey: "voiceClarityEnabled"
+        defaultEnabled: false
+        title: root.tr("Voice Clarity (Четкость речи тиммейтов)")
+        description: root.tr("Студийное выделение диапазона человеческой речи (1–4 кГц) в играх и Discord")
+        toggleCmd: "voice-clarity"
+        hasSlider: true
+        sliderSettingKey: "voiceClarityLevel"
+        defaultLevel: 4
+        sliderMin: 1
+        sliderMax: 15
+        sliderUnit: root.tr(" дБ")
+        sliderIcon: "record_voice_over"
+        sliderCmd: "voice-clarity"
     }
 
-    // --- 3. Sound Normalization ---
-    Rectangle {
+    DspFeatureCard {
         id: soundNormCard
-        width: parent.width
-        implicitHeight: snCol.implicitHeight + Theme.spacingM * 2
-        height: implicitHeight
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainer
-        border.width: 1
-        border.color: Theme.outlineVariant
-
-        function loadValue() {
-            soundNormToggle.value = root.loadValue("soundNormalizationEnabled", false);
-            soundNormSlider.value = root.normalizeSoundNormLevel(root.loadValue("soundNormalizationLevel", 8));
-        }
-
-        Column {
-            id: snCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Theme.spacingM
-            spacing: Theme.spacingS
-
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-
-                Column {
-                    width: parent.width - soundNormToggle.width - Theme.spacingM
-                    spacing: 2
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    StyledText {
-                        text: root.tr("Sound Normalization (Нормализация звука)")
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Font.Medium
-                        color: Theme.surfaceText
-                        width: parent.width
-                    }
-
-                    StyledText {
-                        text: root.tr("Сглаживает динамический диапазон: тихие шаги отчетливее, громкие взрывы мягче")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        width: parent.width
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                DToggle {
-                    id: soundNormToggle
-                    anchors.verticalCenter: parent.verticalCenter
-                    property bool value: root.loadValue("soundNormalizationEnabled", false)
-                    checked: value
-                    onValueChanged: checked = value
-                    function loadValue() {
-                        value = root.loadValue("soundNormalizationEnabled", false);
-                    }
-                    onToggled: isChecked => {
-                        value = isChecked;
-                        checked = isChecked;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "sound-normalization", isChecked ? "on" : "off"]);
-                        root.saveSetting("soundNormalizationEnabled", isChecked);
-                    }
-                }
-            }
-
-            Item {
-                width: parent.width
-                implicitHeight: soundNormSlider.implicitHeight
-                opacity: soundNormToggle.checked ? 1.0 : 0.35
-                enabled: soundNormToggle.checked
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-
-                DSlider {
-                    id: soundNormSlider
-                    width: parent.width
-                    minimum: 1
-                    maximum: 15
-                    unit: root.tr(" дБ")
-                    startIcon: "compress"
-                    wheelEnabled: false
-                    upDownKeysStep: false
-                    value: root.normalizeSoundNormLevel(root.loadValue("soundNormalizationLevel", 8))
-                    function loadValue() {
-                        value = root.normalizeSoundNormLevel(root.loadValue("soundNormalizationLevel", 8));
-                    }
-                    onSliderValueChanged: newValue => {
-                        value = newValue;
-                        if (root.isSyncingFromDisk) return;
-                        Quickshell.execDetached([root.ctlBin, "sound-normalization", "set", String(newValue)]);
-                        root.saveSetting("soundNormalizationLevel", newValue);
-                    }
-                }
-            }
-        }
+        root: tabAudio.root
+        settingKey: "soundNormalizationEnabled"
+        defaultEnabled: false
+        title: root.tr("Sound Normalization (Нормализация звука)")
+        description: root.tr("Сглаживает динамический диапазон: тихие шаги отчетливее, громкие взрывы мягче")
+        toggleCmd: "sound-normalization"
+        hasSlider: true
+        sliderSettingKey: "soundNormalizationLevel"
+        defaultLevel: 8
+        sliderMin: 1
+        sliderMax: 15
+        sliderUnit: root.tr(" дБ")
+        sliderIcon: "compress"
+        sliderCmd: "sound-normalization"
+        levelNormalizer: root.normalizeSoundNormLevel
     }
 
     // --- 4. 7.1 Virtual Surround / Spatial Audio ---
@@ -495,153 +557,86 @@ Column {
         width: parent.width
         spacing: Theme.spacingM
 
-        // Карточка: Аппаратный DSP
-        Rectangle {
-            visible: root.hasHwEq
-            width: (parent.width - Theme.spacingM) / 2
-            implicitHeight: hwCardCol.implicitHeight + Theme.spacingM * 2
-            radius: Theme.cornerRadius
-            color: root.currentEqMode === "hardware" ? Theme.primaryContainer : Theme.surfaceContainer
-            border.color: root.currentEqMode === "hardware" ? Theme.primary : Theme.surfaceContainerHighest
-            border.width: root.currentEqMode === "hardware" ? 2 : 1
+        Repeater {
+            model: [
+                { mode: "hardware", show: root.hasHwEq, icon: "memory", title: root.tr("Аппаратный DSP (Чип)"), desc: root.tr("Обработка напрямую в чипе гарнитуры. Нулевая задержка (0 мс), диапазон -9..+6 dB с шагом 1 dB. Идеально для соревновательных игр (CS2, Apex) и экономии ресурсов.") },
+                { mode: "software", show: true, icon: "equalizer", title: root.tr("Студийный 64-bit EQ"), desc: root.tr("64-bit IIR фильтрация в PipeWire через EasyEffects. Точная коррекция AutoEQ, диапазон -15..+15 dB с шагом 0.5 dB. Максимальное Hi-Fi качество музыки и фильмов.") }
+            ]
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.setEqMode("hardware")
-            }
+            Rectangle {
+                required property var modelData
+                readonly property bool isModeActive: root.currentEqMode === modelData.mode
+                visible: modelData.show
+                width: root.hasHwEq ? (parent.width - Theme.spacingM) / 2 : parent.width
+                implicitHeight: modeCardCol.implicitHeight + Theme.spacingM * 2
+                radius: Theme.cornerRadius
+                color: isModeActive ? Theme.primaryContainer : Theme.surfaceContainer
+                border.color: isModeActive ? Theme.primary : Theme.surfaceContainerHighest
+                border.width: isModeActive ? 2 : 1
 
-            Column {
-                id: hwCardCol
-                anchors.fill: parent
-                anchors.margins: Theme.spacingM
-                spacing: Theme.spacingS
-
-                Item {
-                    width: parent.width
-                    height: 24
-
-                    Row {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.spacingS
-
-                        DIcon {
-                            name: "memory"
-                            size: 18
-                            color: root.currentEqMode === "hardware" ? Theme.primary : Theme.surfaceVariantText
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        StyledText {
-                            text: root.tr("Аппаратный DSP (Чип)")
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.weight: Font.Medium
-                            color: Theme.surfaceText
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 20
-                        width: hwActiveBadge.implicitWidth + 10
-                        radius: 10
-                        color: root.currentEqMode === "hardware" ? Theme.primaryContainer : Theme.surfaceContainerHighest
-
-                        StyledText {
-                            id: hwActiveBadge
-                            anchors.centerIn: parent
-                            text: root.currentEqMode === "hardware" ? root.tr("АКТИВЕН") : root.tr("ВЫКЛ")
-                            font.pixelSize: Theme.fontSizeXSmall - 1
-                            font.weight: Font.Bold
-                            color: root.currentEqMode === "hardware" ? Theme.onPrimaryContainer : Theme.surfaceTextAlpha
-                        }
-                    }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.setEqMode(modelData.mode)
                 }
 
-                StyledText {
-                    width: parent.width
-                    text: root.tr("Обработка напрямую в чипе гарнитуры. Нулевая задержка (0 мс), диапазон -9..+6 dB с шагом 1 dB. Идеально для соревновательных игр (CS2, Apex) и экономии ресурсов.")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    wrapMode: Text.WordWrap
-                }
-            }
-        }
+                Column {
+                    id: modeCardCol
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacingM
+                    spacing: Theme.spacingS
 
-        // Карточка: Студийный EQ (EasyEffects)
-        Rectangle {
-            width: root.hasHwEq ? (parent.width - Theme.spacingM) / 2 : parent.width
-            implicitHeight: swCardCol.implicitHeight + Theme.spacingM * 2
-            radius: Theme.cornerRadius
-            color: root.currentEqMode === "software" ? Theme.primaryContainer : Theme.surfaceContainer
-            border.color: root.currentEqMode === "software" ? Theme.primary : Theme.surfaceContainerHighest
-            border.width: root.currentEqMode === "software" ? 2 : 1
+                    Item {
+                        width: parent.width
+                        height: 24
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.setEqMode("software")
-            }
-
-            Column {
-                id: swCardCol
-                anchors.fill: parent
-                anchors.margins: Theme.spacingM
-                spacing: Theme.spacingS
-
-                Item {
-                    width: parent.width
-                    height: 24
-
-                    Row {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.spacingS
-
-                        DIcon {
-                            name: "equalizer"
-                            size: 18
-                            color: root.currentEqMode === "software" ? Theme.primary : Theme.surfaceVariantText
+                        Row {
+                            anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
+                            spacing: Theme.spacingS
+
+                            DIcon {
+                                name: modelData.icon
+                                size: 18
+                                color: isModeActive ? Theme.primary : Theme.surfaceVariantText
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            StyledText {
+                                text: modelData.title
+                                font.pixelSize: Theme.fontSizeMedium
+                                font.weight: Font.Medium
+                                color: Theme.surfaceText
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                         }
 
-                        StyledText {
-                            text: root.tr("Студийный 64-bit EQ")
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.weight: Font.Medium
-                            color: Theme.surfaceText
+                        Rectangle {
+                            anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            height: 20
+                            width: modeActiveBadge.implicitWidth + 10
+                            radius: 10
+                            color: isModeActive ? Theme.primaryContainer : Theme.surfaceContainerHighest
+
+                            StyledText {
+                                id: modeActiveBadge
+                                anchors.centerIn: parent
+                                text: isModeActive ? root.tr("АКТИВЕН") : root.tr("ВЫКЛ")
+                                font.pixelSize: Theme.fontSizeXSmall - 1
+                                font.weight: Font.Bold
+                                color: isModeActive ? Theme.onPrimaryContainer : Theme.surfaceTextAlpha
+                            }
                         }
                     }
 
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 20
-                        width: swActiveBadge.implicitWidth + 10
-                        radius: 10
-                        color: root.currentEqMode === "software" ? Theme.primaryContainer : Theme.surfaceContainerHighest
-
-                        StyledText {
-                            id: swActiveBadge
-                            anchors.centerIn: parent
-                            text: root.currentEqMode === "software" ? root.tr("АКТИВЕН") : root.tr("ВЫКЛ")
-                            font.pixelSize: Theme.fontSizeXSmall - 1
-                            font.weight: Font.Bold
-                            color: root.currentEqMode === "software" ? Theme.onPrimaryContainer : Theme.surfaceTextAlpha
-                        }
+                    StyledText {
+                        width: parent.width
+                        text: modelData.desc
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                        wrapMode: Text.WordWrap
                     }
-                }
-
-                StyledText {
-                    width: parent.width
-                    text: root.tr("64-bit IIR фильтрация в PipeWire через EasyEffects. Точная коррекция AutoEQ, диапазон -15..+15 dB с шагом 0.5 dB. Максимальное Hi-Fi качество музыки и фильмов.")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    wrapMode: Text.WordWrap
                 }
             }
         }
@@ -740,67 +735,14 @@ Column {
             }
         }
 
-        // Форма создания нового аппаратного пресета
-        Rectangle {
+        PresetCreateForm {
             visible: root.isCreatingPreset
-            width: parent.width
-            implicitHeight: createCol.implicitHeight + Theme.spacingM * 2
-            radius: Theme.cornerRadius
-            color: Theme.surfaceContainer
-            border.color: Theme.primary
-            border.width: 1
-
-            Column {
-                id: createCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: Theme.spacingM
-                spacing: Theme.spacingS
-
-                StyledText {
-                    text: root.tr("Создание нового профиля аппаратного эквалайзера")
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                }
-
-                DTextField {
-                    id: newPresetInput
-                    width: parent.width
-                    placeholderText: root.tr("Введите название (например: Рок, Вокал, CS2 Bass...)")
-                    onAccepted: {
-                        root.createNewPreset(newPresetInput.text);
-                        newPresetInput.text = "";
-                    }
-                }
-
-                Row {
-                    spacing: Theme.spacingS
-
-                    DButton {
-                        text: root.tr("Создать и настроить")
-                        iconName: "check"
-                        variant: "filled"
-                        buttonHeight: Theme.buttonHeightS
-                        onClicked: {
-                            root.createNewPreset(newPresetInput.text);
-                            newPresetInput.text = "";
-                        }
-                    }
-
-                    DButton {
-                        text: root.tr("Отмена")
-                        iconName: "close"
-                        variant: "tonal"
-                        buttonHeight: Theme.buttonHeightS
-                        onClicked: {
-                            root.isCreatingPreset = false;
-                            newPresetInput.text = "";
-                        }
-                    }
-                }
-            }
+            title: root.tr("Создание нового профиля аппаратного эквалайзера")
+            placeholder: root.tr("Введите название (например: Рок, Вокал, CS2 Bass...)")
+            createLabel: root.tr("Создать и настроить")
+            cancelLabel: root.tr("Отмена")
+            onSubmitted: name => root.createNewPreset(name)
+            onCancelled: root.isCreatingPreset = false
         }
 
         // Список аппаратных пресетов
@@ -829,154 +771,37 @@ Column {
                     anchors.margins: (root.editingIndex === index) ? Theme.spacingM : Theme.spacingS
                     spacing: Theme.spacingM
 
-                    // Верхняя строка пресета
-                    Item {
-                        width: parent.width
-                        height: 32
-
-                        Row {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingS
-
-                            DIcon {
-                                name: modelData.visible ? root.getPresetIcon(modelData.id, modelData.label) : "visibility_off"
-                                size: Theme.fontSizeSmall
-                                color: modelData.visible ? Theme.primary : Theme.surfaceTextAlpha
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            StyledText {
-                                text: root.tr(((modelData.label ? modelData.label : modelData.id) || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim())
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.weight: Font.Medium
-                                color: modelData.visible ? Theme.surfaceText : Theme.surfaceTextAlpha
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            // Бейдж типа: Заводской или Пользовательский
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 18
-                                width: badgeLabel.implicitWidth + 8
-                                radius: 4
-                                color: modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
-
-                                StyledText {
-                                    id: badgeLabel
-                                    anchors.centerIn: parent
-                                    text: modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
-                                    font.pixelSize: Theme.fontSizeXSmall - 1
-                                    font.weight: Font.Medium
-                                    color: modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
-                                }
-                            }
-
-                            // Бейдж активности (Зеленый)
-                            Rectangle {
-                                visible: root.isPresetActive(modelData.id, modelData.label)
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 18
-                                width: activeBadgeLabel.implicitWidth + 8
-                                radius: 4
-                                color: Theme.primaryContainer
-
-                                StyledText {
-                                    id: activeBadgeLabel
-                                    anchors.centerIn: parent
-                                    text: root.tr("Активен в чипе")
-                                    font.pixelSize: Theme.fontSizeXSmall - 1
-                                    font.weight: Font.Bold
-                                    color: Theme.onPrimaryContainer
-                                }
-                            }
-                        }
-
-                        Row {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingXS
-
-                            DButton {
-                                text: root.isPresetActive(modelData.id, modelData.label) ? root.tr("Активен") : root.tr("Выбрать")
-                                iconName: root.isPresetActive(modelData.id, modelData.label) ? "check_circle" : "play_arrow"
-                                variant: root.isPresetActive(modelData.id, modelData.label) ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.setActivePreset(modelData.id)
-                            }
-
-                            DButton {
-                                text: (root.editingIndex === index) ? root.tr("Свернуть") : root.tr("Настроить")
-                                iconName: (root.editingIndex === index) ? "expand_less" : "tune"
-                                variant: (root.editingIndex === index) ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.openPresetEditor(index)
-                            }
-
-                            DButton {
-                                text: modelData.visible ? root.tr("В трее") : root.tr("Скрыт")
-                                iconName: modelData.visible ? "visibility" : "visibility_off"
-                                variant: modelData.visible ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.togglePresetVisibility(index)
-                            }
-
-                            DButton {
-                                iconName: "keyboard_arrow_up"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                enabled: index > 0
-                                onClicked: root.movePresetUp(index)
-                            }
-
-                            DButton {
-                                iconName: "keyboard_arrow_down"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                enabled: index < root.currentPresetConfig.length - 1
-                                onClicked: root.movePresetDown(index)
-                            }
-
-                            DButton {
-                                visible: !modelData.builtin
-                                iconName: "delete"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.deleteCustomPreset(index)
-                            }
-                        }
+                    PresetCardHeader {
+                        modelData: modelData
+                        rowIndex: index
+                        totalCount: root.currentPresetConfig.length
+                        iconName: root.getPresetIcon(modelData.id, modelData.label)
+                        isActive: root.isPresetActive(modelData.id, modelData.label)
+                        activeBadgeText: root.tr("Активен в чипе")
+                        isEditing: root.editingIndex === index
+                        onSelected: root.setActivePreset(modelData.id)
+                        onEditToggled: root.openPresetEditor(index)
+                        onVisibilityToggled: root.togglePresetVisibility(index)
+                        onMoveUp: root.movePresetUp(index)
+                        onMoveDown: root.movePresetDown(index)
+                        onDeleted: root.deleteCustomPreset(index)
                     }
 
-                    // Раскрывающийся детальный 10-полосный редактор аппаратного эквалайзера
+                    // Expandable 10-band hardware EQ editor
                     Column {
                         width: parent.width
                         spacing: Theme.spacingS
                         visible: root.editingIndex === index
 
-                        Loader {
-                            id: hwCurveLoader
-                            width: parent.width
-                            height: 140
+                        EqCurveLoader {
                             active: root.editingIndex === index
-                            source: Qt.resolvedUrl("EqCurveEditor.qml")
-
-                            Binding { target: hwCurveLoader.item; property: "showBackground"; value: true; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "topY"; value: 16; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "trackHeight"; value: 74; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "minDb"; value: root.hwEqMin; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "maxDb"; value: root.hwEqMax; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "integerMode"; value: true; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "repaintEnabled"; value: root.editingIndex === index; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "bands"; value: root.editingBands; when: hwCurveLoader.status === Loader.Ready }
-                            Binding { target: hwCurveLoader.item; property: "freqLabels"; value: root.bandFreqLabels; when: hwCurveLoader.status === Loader.Ready }
-
-                            Connections {
-                                target: hwCurveLoader.item
-                                ignoreUnknownSignals: true
-                                function onBandEdited(bandIndex, dbVal) {
-                                    root.setBandValue(bandIndex, dbVal);
-                                }
-                            }
+                            minDb: root.hwEqMin
+                            maxDb: root.hwEqMax
+                            integerMode: true
+                            repaintEnabled: root.editingIndex === index
+                            bands: root.editingBands
+                            freqLabels: root.bandFreqLabels
+                            onBandEdited: (bandIndex, dbVal) => root.setBandValue(bandIndex, dbVal)
                         }
 
                         Flow {
@@ -1078,67 +903,14 @@ Column {
             }
         }
 
-        // Форма создания нового студийного пресета
-        Rectangle {
+        PresetCreateForm {
             visible: root.isCreatingSoftwarePreset
-            width: parent.width
-            implicitHeight: createSwCol.implicitHeight + Theme.spacingM * 2
-            radius: Theme.cornerRadius
-            color: Theme.surfaceContainer
-            border.color: Theme.primary
-            border.width: 1
-
-            Column {
-                id: createSwCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: Theme.spacingM
-                spacing: Theme.spacingS
-
-                StyledText {
-                    text: root.tr("Создание нового профиля студийного эквалайзера (EasyEffects 64-bit)")
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Medium
-                    color: Theme.surfaceText
-                }
-
-                DTextField {
-                    id: newSoftwarePresetInput
-                    width: parent.width
-                    placeholderText: root.tr("Введите название (например: AutoEQ Harman, Jazz Master, Hi-Fi Bass...)")
-                    onAccepted: {
-                        root.createNewSoftwarePreset(newSoftwarePresetInput.text);
-                        newSoftwarePresetInput.text = "";
-                    }
-                }
-
-                Row {
-                    spacing: Theme.spacingS
-
-                    DButton {
-                        text: root.tr("Создать и настроить")
-                        iconName: "check"
-                        variant: "filled"
-                        buttonHeight: Theme.buttonHeightS
-                        onClicked: {
-                            root.createNewSoftwarePreset(newSoftwarePresetInput.text);
-                            newSoftwarePresetInput.text = "";
-                        }
-                    }
-
-                    DButton {
-                        text: root.tr("Отмена")
-                        iconName: "close"
-                        variant: "tonal"
-                        buttonHeight: Theme.buttonHeightS
-                        onClicked: {
-                            root.isCreatingSoftwarePreset = false;
-                            newSoftwarePresetInput.text = "";
-                        }
-                    }
-                }
-            }
+            title: root.tr("Создание нового профиля студийного эквалайзера (EasyEffects 64-bit)")
+            placeholder: root.tr("Введите название (например: AutoEQ Harman, Jazz Master, Hi-Fi Bass...)")
+            createLabel: root.tr("Создать и настроить")
+            cancelLabel: root.tr("Отмена")
+            onSubmitted: name => root.createNewSoftwarePreset(name)
+            onCancelled: root.isCreatingSoftwarePreset = false
         }
 
         // Список студийных пресетов
@@ -1167,125 +939,23 @@ Column {
                     anchors.margins: (root.editingSoftwareIndex === index) ? Theme.spacingM : Theme.spacingS
                     spacing: Theme.spacingM
 
-                    // Верхняя строка пресета
-                    Item {
-                        width: parent.width
-                        height: 32
-
-                        Row {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingS
-
-                            DIcon {
-                                name: modelData.visible ? root.getSoftwarePresetIcon(modelData.id, modelData.label) : "visibility_off"
-                                size: Theme.fontSizeSmall
-                                color: modelData.visible ? Theme.primary : Theme.surfaceTextAlpha
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            StyledText {
-                                text: root.tr(((modelData.label ? modelData.label : modelData.id) || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim())
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.weight: Font.Medium
-                                color: modelData.visible ? Theme.surfaceText : Theme.surfaceTextAlpha
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            // Бейдж типа: Заводской или Пользовательский
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 18
-                                width: swBadgeLabel.implicitWidth + 8
-                                radius: 4
-                                color: modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
-
-                                StyledText {
-                                    id: swBadgeLabel
-                                    anchors.centerIn: parent
-                                    text: modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
-                                    font.pixelSize: Theme.fontSizeXSmall - 1
-                                    font.weight: Font.Medium
-                                    color: modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
-                                }
-                            }
-
-                            // Бейдж активности (Зеленый)
-                            Rectangle {
-                                visible: root.isSoftwarePresetActive(modelData.id, modelData.label)
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 18
-                                width: swActiveBadgeLabel.implicitWidth + 8
-                                radius: 4
-                                color: Theme.primaryContainer
-
-                                StyledText {
-                                    id: swActiveBadgeLabel
-                                    anchors.centerIn: parent
-                                    text: root.tr("Активен в EasyEffects")
-                                    font.pixelSize: Theme.fontSizeXSmall - 1
-                                    font.weight: Font.Bold
-                                    color: Theme.onPrimaryContainer
-                                }
-                            }
-                        }
-
-                        Row {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingXS
-
-                            DButton {
-                                text: root.isSoftwarePresetActive(modelData.id, modelData.label) ? root.tr("Активен") : root.tr("Выбрать")
-                                iconName: root.isSoftwarePresetActive(modelData.id, modelData.label) ? "check_circle" : "play_arrow"
-                                variant: root.isSoftwarePresetActive(modelData.id, modelData.label) ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.setActiveSoftwarePreset(modelData.id)
-                            }
-
-                            DButton {
-                                text: (root.editingSoftwareIndex === index) ? root.tr("Свернуть") : root.tr("Настроить")
-                                iconName: (root.editingSoftwareIndex === index) ? "expand_less" : "tune"
-                                variant: (root.editingSoftwareIndex === index) ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.openSoftwarePresetEditor(index)
-                            }
-
-                            DButton {
-                                text: modelData.visible ? root.tr("В трее") : root.tr("Скрыт")
-                                iconName: modelData.visible ? "visibility" : "visibility_off"
-                                variant: modelData.visible ? "filled" : "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.toggleSoftwarePresetVisibility(index)
-                            }
-
-                            DButton {
-                                iconName: "keyboard_arrow_up"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                enabled: index > 0
-                                onClicked: root.moveSoftwarePresetUp(index)
-                            }
-
-                            DButton {
-                                iconName: "keyboard_arrow_down"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                enabled: index < root.currentSoftwarePresetConfig.length - 1
-                                onClicked: root.moveSoftwarePresetDown(index)
-                            }
-
-                            DButton {
-                                visible: !modelData.builtin
-                                iconName: "delete"
-                                variant: "tonal"
-                                buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.deleteCustomSoftwarePreset(index)
-                            }
-                        }
+                    PresetCardHeader {
+                        modelData: modelData
+                        rowIndex: index
+                        totalCount: root.currentSoftwarePresetConfig.length
+                        iconName: root.getSoftwarePresetIcon(modelData.id, modelData.label)
+                        isActive: root.isSoftwarePresetActive(modelData.id, modelData.label)
+                        activeBadgeText: root.tr("Активен в EasyEffects")
+                        isEditing: root.editingSoftwareIndex === index
+                        onSelected: root.setActiveSoftwarePreset(modelData.id)
+                        onEditToggled: root.openSoftwarePresetEditor(index)
+                        onVisibilityToggled: root.toggleSoftwarePresetVisibility(index)
+                        onMoveUp: root.moveSoftwarePresetUp(index)
+                        onMoveDown: root.moveSoftwarePresetDown(index)
+                        onDeleted: root.deleteCustomSoftwarePreset(index)
                     }
 
-                    // Раскрывающийся 10-полосный редактор студийного эквалайзера (-15..+15 dB) + интеграция с EasyEffects
+                    // Expandable 10-band studio EQ editor (-15..+15 dB) + EasyEffects integration
                     Column {
                         width: parent.width
                         spacing: Theme.spacingM
@@ -1340,32 +1010,20 @@ Column {
                                     }
                                 }
 
-                                DButton {
-                                    text: "-3 dB"
-                                    variant: "tonal"
-                                    buttonHeight: Theme.buttonHeightXS
-                                    onClicked: root.setEditingSoftwarePreamp(root.editingSoftwarePreamp - 3.0)
-                                }
-
-                                DButton {
-                                    text: "-1 dB"
-                                    variant: "tonal"
-                                    buttonHeight: Theme.buttonHeightXS
-                                    onClicked: root.setEditingSoftwarePreamp(root.editingSoftwarePreamp - 1.0)
-                                }
-
-                                DButton {
-                                    text: "+1 dB"
-                                    variant: "tonal"
-                                    buttonHeight: Theme.buttonHeightXS
-                                    onClicked: root.setEditingSoftwarePreamp(root.editingSoftwarePreamp + 1.0)
-                                }
-
-                                DButton {
-                                    text: "0 dB"
-                                    variant: "tonal"
-                                    buttonHeight: Theme.buttonHeightXS
-                                    onClicked: root.setEditingSoftwarePreamp(0.0)
+                                Repeater {
+                                    model: [
+                                        { label: "-3 dB", fn: function() { root.setEditingSoftwarePreamp(root.editingSoftwarePreamp - 3.0); } },
+                                        { label: "-1 dB", fn: function() { root.setEditingSoftwarePreamp(root.editingSoftwarePreamp - 1.0); } },
+                                        { label: "+1 dB", fn: function() { root.setEditingSoftwarePreamp(root.editingSoftwarePreamp + 1.0); } },
+                                        { label: "0 dB",  fn: function() { root.setEditingSoftwarePreamp(0.0); } }
+                                    ]
+                                    DButton {
+                                        required property var modelData
+                                        text: modelData.label
+                                        variant: "tonal"
+                                        buttonHeight: Theme.buttonHeightXS
+                                        onClicked: modelData.fn()
+                                    }
                                 }
 
                                 DButton {
@@ -1412,37 +1070,22 @@ Column {
                         }
 
                         // 2a. Интерактивный 10-полосный эквалайзер с кривой Canvas (или предпросмотр кривой в режиме IIR)
-                        Loader {
+                        EqCurveLoader {
                             id: swCurveLoader
-                            width: parent.width
-                            height: 140
                             active: root.editingSoftwareIndex === index
-                            source: Qt.resolvedUrl("EqCurveEditor.qml")
-
-                            Binding { target: swCurveLoader.item; property: "showBackground"; value: true; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "topY"; value: 16; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "trackHeight"; value: 74; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "minDb"; value: -15.0; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "maxDb"; value: 15.0; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "integerMode"; value: false; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "repaintEnabled"; value: root.editingSoftwareIndex === index; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "bands"; value: root.editingSoftwareBands; when: swCurveLoader.status === Loader.Ready }
-                            Binding { target: swCurveLoader.item; property: "freqLabels"; value: root.bandFreqLabels; when: swCurveLoader.status === Loader.Ready }
-
-                            Connections {
-                                target: swCurveLoader.item
-                                ignoreUnknownSignals: true
-                                function onBandEdited(bandIndex, dbVal) {
-                                    root.softwareEditorViewMode = 0;
-                                    root.setSoftwareBandValue(bandIndex, dbVal);
-                                }
+                            minDb: -15.0
+                            maxDb: 15.0
+                            integerMode: false
+                            repaintEnabled: root.editingSoftwareIndex === index
+                            bands: root.editingSoftwareBands
+                            freqLabels: root.bandFreqLabels
+                            onBandEdited: (bandIndex, dbVal) => {
+                                root.softwareEditorViewMode = 0;
+                                root.setSoftwareBandValue(bandIndex, dbVal);
                             }
-
                             Connections {
                                 target: root
-                                function onSoftwareCanvasRepaintRequested() {
-                                    if (swCurveLoader.item) swCurveLoader.item.requestCurvePaint();
-                                }
+                                function onSoftwareCanvasRepaintRequested() { swCurveLoader.requestCurvePaint(); }
                             }
                         }
 

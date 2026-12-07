@@ -50,93 +50,70 @@ def ensure_cli_symlink():
         pass
 
 
-def ensure_runtime_environment():
-    """Bootstrap user config, HRIR assets, spatial-7.1.conf, udev rules, and systemd user units."""
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    os.makedirs(HRIR_DIR, exist_ok=True)
-    home_dir = os.path.expanduser("~")
-
+def _sync_hrir_and_udev(home_dir):
     src_hrir = os.path.join(PLUGIN_ASSETS_DIR, "hrir")
     if os.path.isdir(src_hrir):
         for fname in os.listdir(src_hrir):
-            if fname.endswith(".wav"):
-                dst = os.path.join(HRIR_DIR, fname)
-                if not os.path.exists(dst):
-                    try:
-                        shutil.copy2(os.path.join(src_hrir, fname), dst)
-                    except Exception:
-                        pass
-
-    sp_dst = os.path.join(CONFIG_DIR, "spatial-7.1.conf")
+            if fname.endswith(".wav") and not os.path.exists(os.path.join(HRIR_DIR, fname)):
+                try:
+                    shutil.copy2(os.path.join(src_hrir, fname), os.path.join(HRIR_DIR, fname))
+                except Exception:
+                    pass
     sp_src = os.path.join(PLUGIN_ASSETS_DIR, "spatial-7.1.conf")
     if os.path.exists(sp_src):
         try:
             rendered = read_text_safe(sp_src, "").replace("@USER_HOME@", home_dir)
             if rendered:
-                _write_if_changed(sp_dst, rendered)
+                _write_if_changed(os.path.join(CONFIG_DIR, "spatial-7.1.conf"), rendered)
         except Exception:
             pass
-
-    udev_dst = os.path.join(CONFIG_DIR, "99-razer-blackshark.rules")
-    udev_src = os.path.join(PLUGIN_ASSETS_DIR, "99-razer-blackshark.rules")
+    udev_src, udev_dst = os.path.join(PLUGIN_ASSETS_DIR, "99-razer-blackshark.rules"), os.path.join(CONFIG_DIR, "99-razer-blackshark.rules")
     if os.path.exists(udev_src):
         try:
             with open(udev_src, "rb") as f:
                 src_bytes = f.read()
-            dst_bytes = b""
-            if os.path.exists(udev_dst):
-                with open(udev_dst, "rb") as f:
-                    dst_bytes = f.read()
+            dst_bytes = open(udev_dst, "rb").read() if os.path.exists(udev_dst) else b""
             if src_bytes != dst_bytes:
                 shutil.copy2(udev_src, udev_dst)
         except Exception:
             pass
 
+
+def _sync_systemd_units():
     systemd_dir = os.path.expanduser("~/.config/systemd/user")
     os.makedirs(systemd_dir, exist_ok=True)
     pipewire_bin = shutil.which("pipewire") or "/usr/bin/pipewire"
     units = {
         "blackshark-spatial.service": (
-            "[Unit]\n"
-            "Description=Razer Headset 7.1 Virtual Surround (PipeWire Filter-Chain)\n"
-            "After=pipewire.service easyeffects.service\n"
-            "BindsTo=pipewire.service\n\n"
-            "[Service]\n"
-            "Type=simple\n"
-            f"ExecStart={pipewire_bin} -c %h/.config/blackshark/spatial-7.1.conf\n"
-            "Restart=on-failure\n"
-            "RestartSec=1\n\n"
-            "[Install]\n"
-            "WantedBy=default.target\n"
+            "[Unit]\nDescription=Razer Headset 7.1 Virtual Surround (PipeWire Filter-Chain)\n"
+            "After=pipewire.service easyeffects.service\nBindsTo=pipewire.service\n\n[Service]\nType=simple\n"
+            f'ExecStart="{pipewire_bin}" -c %h/.config/blackshark/spatial-7.1.conf\nRestart=on-failure\nRestartSec=1\n\n'
+            "[Install]\nWantedBy=default.target\n"
         ),
         "blackshark-volume-sync.service": (
-            "[Unit]\n"
-            "Description=Razer Headset Volume Synchronization Daemon\n"
-            "After=pipewire.service wireplumber.service graphical-session.target\n"
-            "Wants=graphical-session.target\n"
-            "BindsTo=pipewire.service\n\n"
-            "[Service]\n"
-            "Type=simple\n"
-            f"ExecStart={CTL_BIN} volume-sync\n"
-            "Restart=always\n"
-            "RestartSec=2\n\n"
-            "[Install]\n"
-            "WantedBy=default.target\n"
+            "[Unit]\nDescription=Razer Headset Volume Synchronization Daemon\n"
+            "After=pipewire.service wireplumber.service graphical-session.target\nWants=graphical-session.target\nBindsTo=pipewire.service\n\n"
+            f'[Service]\nType=simple\nExecStart="{CTL_BIN}" volume-sync\nRestart=always\nRestartSec=2\n\n'
+            "[Install]\nWantedBy=default.target\n"
         ),
     }
-
     reload_needed = False
     for unit_name, unit_body in units.items():
-        unit_path = os.path.join(systemd_dir, unit_name)
         try:
-            if _write_if_changed(unit_path, unit_body):
+            if _write_if_changed(os.path.join(systemd_dir, unit_name), unit_body):
                 reload_needed = True
         except Exception:
             pass
-
     if reload_needed and has_user_systemd():
         subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
 
+
+def ensure_runtime_environment():
+    """Bootstrap user config, HRIR assets, spatial-7.1.conf, udev rules, and systemd user units."""
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    os.makedirs(HRIR_DIR, exist_ok=True)
+    _sync_hrir_and_udev(os.path.expanduser("~"))
+    _sync_systemd_units()
     ensure_cli_symlink()
 
 
@@ -148,9 +125,11 @@ def ensure_volume_sync_service_running():
             if p.returncode != 0:
                 subprocess.run(["systemctl", "--user", "start", "blackshark-volume-sync"], check=False)
         else:
-            p = subprocess.run(["pgrep", "-f", "blackshark-ctl.*volume-sync"], capture_output=True)
-            if p.returncode != 0:
-                subprocess.Popen([CTL_BIN, "volume-sync"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if shutil.which("pgrep"):
+                p = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", "blackshark-ctl.*volume-sync"], capture_output=True)
+                if p.returncode == 0:
+                    return
+            subprocess.Popen([CTL_BIN, "volume-sync"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         pass
 
