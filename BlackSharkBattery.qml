@@ -1561,23 +1561,25 @@ PluginComponent {
                             model: (root.hasHwEq && root.eqMode === "hardware") ? root.visiblePresets : root.visibleSoftwarePresets
 
                             delegate: DButton {
+                                id: trayPresetBtn
+                                required property var modelData
                                 text: {
-                                    var lbl = modelData.label ? modelData.label : modelData.id;
+                                    var lbl = trayPresetBtn.modelData.label ? trayPresetBtn.modelData.label : trayPresetBtn.modelData.id;
                                     var cleanLbl = (lbl || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim();
                                     return root.tr(cleanLbl);
                                 }
                                 iconName: (root.hasHwEq && root.eqMode === "hardware")
-                                    ? root.getPresetIcon(modelData.id, modelData.label)
-                                    : root.getSoftwarePresetIcon(modelData.id, modelData.label)
+                                    ? root.getPresetIcon(trayPresetBtn.modelData.id, trayPresetBtn.modelData.label)
+                                    : root.getSoftwarePresetIcon(trayPresetBtn.modelData.id, trayPresetBtn.modelData.label)
                                 variant: (root.hasHwEq && root.eqMode === "hardware")
-                                    ? (root.isPresetActiveInTray(modelData.id, modelData.label) ? "filled" : "tonal")
-                                    : (root.isSoftwarePresetActiveInTray(modelData.id, modelData.label) ? "filled" : "tonal")
+                                    ? (root.isPresetActiveInTray(trayPresetBtn.modelData.id, trayPresetBtn.modelData.label) ? "filled" : "tonal")
+                                    : (root.isSoftwarePresetActiveInTray(trayPresetBtn.modelData.id, trayPresetBtn.modelData.label) ? "filled" : "tonal")
                                 buttonHeight: Theme.buttonHeightXS
                                 onClicked: {
                                     if (root.hasHwEq && root.eqMode === "hardware") {
-                                        root.selectPreset(modelData.id);
+                                        root.selectPreset(trayPresetBtn.modelData.id);
                                     } else {
-                                        root.selectSoftwarePreset(modelData.id);
+                                        root.selectSoftwarePreset(trayPresetBtn.modelData.id);
                                     }
                                 }
                             }

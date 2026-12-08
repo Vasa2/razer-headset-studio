@@ -100,7 +100,8 @@ Column {
             Item {
                 visible: card.hasSlider
                 width: parent.width
-                implicitHeight: card.hasSlider ? featureSlider.implicitHeight : 0
+                implicitHeight: card.hasSlider ? Math.max(featureSlider.implicitHeight, featureSlider.height) : 0
+                height: implicitHeight
                 opacity: featureToggle.checked ? 1.0 : 0.35
                 enabled: featureToggle.checked
                 Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -232,7 +233,7 @@ Column {
         wrapMode: Text.WordWrap
     }
 
-    Row {
+    Flow {
         width: parent.width
         spacing: Theme.spacingS
 
@@ -318,16 +319,18 @@ Column {
 
             Rectangle {
                 id: micPresetCard
-                readonly property int pIdx: index
-                readonly property bool isCurrentActive: root.isMicPresetActive(modelData.id, modelData.label)
-                readonly property bool isEditingThis: root.editingMicIndex === index
+                required property var modelData
+                required property int index
+                readonly property int pIdx: micPresetCard.index
+                readonly property bool isCurrentActive: root.isMicPresetActive(micPresetCard.modelData.id, micPresetCard.modelData.label)
+                readonly property bool isEditingThis: root.editingMicIndex === micPresetCard.index
 
                 width: parent.width
-                implicitHeight: isEditingThis ? (cardMicCol.implicitHeight + Theme.spacingM * 2) : 48
+                implicitHeight: micPresetCard.isEditingThis ? (cardMicCol.implicitHeight + Theme.spacingM * 2) : 48
                 radius: Theme.cornerRadius
                 color: Theme.surfaceContainer
-                border.color: isEditingThis ? Theme.primary : (isCurrentActive ? Theme.primary : Theme.surfaceContainerHighest)
-                border.width: isEditingThis ? 2 : 1
+                border.color: micPresetCard.isEditingThis ? Theme.primary : (micPresetCard.isCurrentActive ? Theme.primary : Theme.surfaceContainerHighest)
+                border.width: micPresetCard.isEditingThis ? 2 : 1
                 clip: true
 
                 Behavior on implicitHeight {
@@ -349,8 +352,11 @@ Column {
 
                         Row {
                             anchors.left: parent.left
+                            anchors.right: micActionsRow.left
+                            anchors.rightMargin: Theme.spacingS
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spacingS
+                            clip: true
 
                             DIcon {
                                 name: "mic"
@@ -360,33 +366,37 @@ Column {
                             }
 
                             StyledText {
-                                text: root.tr(modelData.label ? modelData.label : modelData.id)
+                                text: root.tr(micPresetCard.modelData.label ? micPresetCard.modelData.label : micPresetCard.modelData.id)
                                 font.pixelSize: Theme.fontSizeSmall
                                 font.weight: Font.Medium
                                 color: Theme.surfaceText
+                                elide: Text.ElideRight
+                                width: Math.min(implicitWidth, Math.max(80, parent.width - micBadgeRect.width - (micPresetCard.isCurrentActive ? activeMicBadgeRect.width + 8 : 0) - 42))
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
                             // Бейдж типа: Заводской или Пользовательский
                             Rectangle {
+                                id: micBadgeRect
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: 18
                                 width: micBadgeLabel.implicitWidth + 8
                                 radius: 4
-                                color: modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
+                                color: micPresetCard.modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
 
                                 StyledText {
                                     id: micBadgeLabel
                                     anchors.centerIn: parent
-                                    text: modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
+                                    text: micPresetCard.modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
                                     font.pixelSize: Theme.fontSizeXSmall - 1
                                     font.weight: Font.Medium
-                                    color: modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
+                                    color: micPresetCard.modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
                                 }
                             }
 
                             // Бейдж активности (Зеленый)
                             Rectangle {
+                                id: activeMicBadgeRect
                                 visible: micPresetCard.isCurrentActive
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: 18
@@ -406,6 +416,7 @@ Column {
                         }
 
                         Row {
+                            id: micActionsRow
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spacingS
@@ -416,7 +427,7 @@ Column {
                                 iconName: "play_arrow"
                                 variant: "filled"
                                 buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.setActiveMicPreset(modelData.id)
+                                onClicked: root.setActiveMicPreset(micPresetCard.modelData.id)
                             }
 
                             DButton {
@@ -424,22 +435,22 @@ Column {
                                 text: micPresetCard.isEditingThis ? root.tr("Свернуть") : root.tr("Настроить")
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.openMicPresetEditor(index)
+                                onClicked: root.openMicPresetEditor(micPresetCard.pIdx)
                             }
 
                             DButton {
                                 iconName: "restore"
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.resetMicPreset(index)
+                                onClicked: root.resetMicPreset(micPresetCard.pIdx)
                             }
 
                             DButton {
-                                visible: !modelData.builtin
+                                visible: !micPresetCard.modelData.builtin
                                 iconName: "delete"
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightXS
-                                onClicked: root.deleteMicPreset(index)
+                                onClicked: root.deleteMicPreset(micPresetCard.pIdx)
                             }
                         }
                     }
@@ -495,7 +506,7 @@ Column {
                                 buttonHeight: Theme.buttonHeightS
                                 onClicked: {
                                     if (!micPresetCard.isCurrentActive) {
-                                        root.setActiveMicPreset(modelData.id);
+                                        root.setActiveMicPreset(micPresetCard.modelData.id);
                                     }
                                     Quickshell.execDetached([root.ctlBin, "mic-sync"]);
                                     Quickshell.execDetached([root.ctlBin, "open-easyeffects"]);
@@ -511,13 +522,13 @@ Column {
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
                                 onClicked: {
-                                    root.syncFromEEMicProc.command = [root.ctlBin, "mic-eq-sync-ee", modelData.id];
+                                    root.syncFromEEMicProc.command = [root.ctlBin, "mic-eq-sync-ee", micPresetCard.modelData.id];
                                     root.syncFromEEMicProc.running = true;
                                 }
                             }
 
                             DButton {
-                                text: modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
+                                text: micPresetCard.modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
                                 iconName: "restore"
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
@@ -563,7 +574,7 @@ Column {
         wrapMode: Text.WordWrap
     }
 
-    Row {
+    Flow {
         spacing: Theme.spacingS
         width: parent.width
 

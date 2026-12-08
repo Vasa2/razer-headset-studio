@@ -101,7 +101,8 @@ Column {
             Item {
                 visible: card.hasSlider
                 width: parent.width
-                implicitHeight: card.hasSlider ? featureSlider.implicitHeight : 0
+                implicitHeight: card.hasSlider ? Math.max(featureSlider.implicitHeight, featureSlider.height) : 0
+                height: implicitHeight
                 opacity: featureToggle.checked ? 1.0 : 0.35
                 enabled: featureToggle.checked
                 Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -216,7 +217,7 @@ Column {
 
     component PresetCardHeader : Item {
         id: hdr
-        required property var modelData
+        required property var presetData
         required property int rowIndex
         required property int totalCount
         required property string iconName
@@ -235,38 +236,45 @@ Column {
 
         Row {
             anchors.left: parent.left
+            anchors.right: presetActionsRow.left
+            anchors.rightMargin: Theme.spacingS
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.spacingS
+            clip: true
 
             DIcon {
-                name: hdr.modelData.visible ? hdr.iconName : "visibility_off"
+                name: hdr.presetData.visible ? hdr.iconName : "visibility_off"
                 size: Theme.fontSizeSmall
-                color: hdr.modelData.visible ? Theme.primary : Theme.surfaceTextAlpha
+                color: hdr.presetData.visible ? Theme.primary : Theme.surfaceTextAlpha
                 anchors.verticalCenter: parent.verticalCenter
             }
             StyledText {
-                text: root.tr(((hdr.modelData.label ? hdr.modelData.label : hdr.modelData.id) || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim())
+                text: root.tr(((hdr.presetData.label ? hdr.presetData.label : hdr.presetData.id) || "").replace(/[🎯🎮🎬🎵🎧]/g, "").trim())
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Font.Medium
-                color: hdr.modelData.visible ? Theme.surfaceText : Theme.surfaceTextAlpha
+                color: hdr.presetData.visible ? Theme.surfaceText : Theme.surfaceTextAlpha
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, Math.max(80, parent.width - hwSwTypeRect.width - (hdr.isActive ? hwSwActRect.width + 8 : 0) - 42))
                 anchors.verticalCenter: parent.verticalCenter
             }
             Rectangle {
+                id: hwSwTypeRect
                 anchors.verticalCenter: parent.verticalCenter
                 height: 18
                 width: typeLbl.implicitWidth + 8
                 radius: 4
-                color: hdr.modelData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
+                color: hdr.presetData.builtin ? Theme.surfaceContainerHighest : Theme.primaryContainer
                 StyledText {
                     id: typeLbl
                     anchors.centerIn: parent
-                    text: hdr.modelData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
+                    text: hdr.presetData.builtin ? root.tr("Заводской") : root.tr("Пользовательский")
                     font.pixelSize: Theme.fontSizeXSmall - 1
                     font.weight: Font.Medium
-                    color: hdr.modelData.builtin ? Theme.surfaceVariantText : Theme.primaryText
+                    color: hdr.presetData.builtin ? Theme.surfaceVariantText : Theme.primaryText
                 }
             }
             Rectangle {
+                id: hwSwActRect
                 visible: hdr.isActive
                 anchors.verticalCenter: parent.verticalCenter
                 height: 18
@@ -285,6 +293,7 @@ Column {
         }
 
         Row {
+            id: presetActionsRow
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.spacingXS
@@ -304,15 +313,15 @@ Column {
                 onClicked: hdr.editToggled()
             }
             DButton {
-                text: hdr.modelData.visible ? root.tr("В трее") : root.tr("Скрыт")
-                iconName: hdr.modelData.visible ? "visibility" : "visibility_off"
-                variant: hdr.modelData.visible ? "filled" : "tonal"
+                text: hdr.presetData.visible ? root.tr("В трее") : root.tr("Скрыт")
+                iconName: hdr.presetData.visible ? "visibility" : "visibility_off"
+                variant: hdr.presetData.visible ? "filled" : "tonal"
                 buttonHeight: Theme.buttonHeightXS
                 onClicked: hdr.visibilityToggled()
             }
             DButton { iconName: "keyboard_arrow_up"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; enabled: hdr.rowIndex > 0; onClicked: hdr.moveUp() }
             DButton { iconName: "keyboard_arrow_down"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; enabled: hdr.rowIndex < hdr.totalCount - 1; onClicked: hdr.moveDown() }
-            DButton { visible: !hdr.modelData.builtin; iconName: "delete"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; onClicked: hdr.deleted() }
+            DButton { visible: !hdr.presetData.builtin; iconName: "delete"; variant: "tonal"; buttonHeight: Theme.buttonHeightXS; onClicked: hdr.deleted() }
         }
     }
 
@@ -680,7 +689,7 @@ Column {
     }
 
     // Вкладки переключения пресетов (Аппаратный чип / Студийный EQ)
-    Row {
+    Flow {
         width: parent.width
         spacing: Theme.spacingS
         visible: root.hasHwEq
@@ -710,7 +719,7 @@ Column {
         spacing: Theme.spacingS
         visible: root.hasHwEq && root.selectedEqTab === 0
 
-        Row {
+        Flow {
             width: parent.width
             spacing: Theme.spacingS
 
@@ -751,12 +760,14 @@ Column {
 
             Rectangle {
                 id: presetCard
+                required property var modelData
+                required property int index
                 width: parent.width
-                implicitHeight: (root.editingIndex === index) ? (cardCol.implicitHeight + Theme.spacingM * 2) : 48
+                implicitHeight: (root.editingIndex === presetCard.index) ? (cardCol.implicitHeight + Theme.spacingM * 2) : 48
                 radius: Theme.cornerRadius
                 color: Theme.surfaceContainer
-                border.color: (root.editingIndex === index) ? Theme.primary : (modelData.visible ? Theme.primary : Theme.surfaceContainerHighest)
-                border.width: (root.editingIndex === index) ? 2 : 1
+                border.color: (root.editingIndex === presetCard.index) ? Theme.primary : (presetCard.modelData.visible ? Theme.primary : Theme.surfaceContainerHighest)
+                border.width: (root.editingIndex === presetCard.index) ? 2 : 1
                 clip: true
 
                 Behavior on implicitHeight {
@@ -768,37 +779,37 @@ Column {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: (root.editingIndex === index) ? Theme.spacingM : Theme.spacingS
+                    anchors.margins: (root.editingIndex === presetCard.index) ? Theme.spacingM : Theme.spacingS
                     spacing: Theme.spacingM
 
                     PresetCardHeader {
-                        modelData: modelData
-                        rowIndex: index
+                        presetData: presetCard.modelData
+                        rowIndex: presetCard.index
                         totalCount: root.currentPresetConfig.length
-                        iconName: root.getPresetIcon(modelData.id, modelData.label)
-                        isActive: root.isPresetActive(modelData.id, modelData.label)
+                        iconName: root.getPresetIcon(presetCard.modelData.id, presetCard.modelData.label)
+                        isActive: root.isPresetActive(presetCard.modelData.id, presetCard.modelData.label)
                         activeBadgeText: root.tr("Активен в чипе")
-                        isEditing: root.editingIndex === index
-                        onSelected: root.setActivePreset(modelData.id)
-                        onEditToggled: root.openPresetEditor(index)
-                        onVisibilityToggled: root.togglePresetVisibility(index)
-                        onMoveUp: root.movePresetUp(index)
-                        onMoveDown: root.movePresetDown(index)
-                        onDeleted: root.deleteCustomPreset(index)
+                        isEditing: root.editingIndex === presetCard.index
+                        onSelected: root.setActivePreset(presetCard.modelData.id)
+                        onEditToggled: root.openPresetEditor(presetCard.index)
+                        onVisibilityToggled: root.togglePresetVisibility(presetCard.index)
+                        onMoveUp: root.movePresetUp(presetCard.index)
+                        onMoveDown: root.movePresetDown(presetCard.index)
+                        onDeleted: root.deleteCustomPreset(presetCard.index)
                     }
 
                     // Expandable 10-band hardware EQ editor
                     Column {
                         width: parent.width
                         spacing: Theme.spacingS
-                        visible: root.editingIndex === index
+                        visible: root.editingIndex === presetCard.index
 
                         EqCurveLoader {
-                            active: root.editingIndex === index
+                            active: root.editingIndex === presetCard.index
                             minDb: root.hwEqMin
                             maxDb: root.hwEqMax
                             integerMode: true
-                            repaintEnabled: root.editingIndex === index
+                            repaintEnabled: root.editingIndex === presetCard.index
                             bands: root.editingBands
                             freqLabels: root.bandFreqLabels
                             onBandEdited: (bandIndex, dbVal) => root.setBandValue(bandIndex, dbVal)
@@ -817,7 +828,7 @@ Column {
                             }
 
                             DButton {
-                                text: modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
+                                text: presetCard.modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
                                 iconName: "restore"
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
@@ -837,7 +848,7 @@ Column {
                                 iconName: "expand_less"
                                 variant: "text"
                                 buttonHeight: Theme.buttonHeightS
-                                onClicked: root.openPresetEditor(index)
+                                onClicked: root.openPresetEditor(presetCard.index)
                             }
                         }
                     }
@@ -854,7 +865,7 @@ Column {
         spacing: Theme.spacingS
         visible: !root.hasHwEq || root.selectedEqTab === 1
 
-        Row {
+        Flow {
             width: parent.width
             spacing: Theme.spacingS
 
@@ -919,12 +930,14 @@ Column {
 
             Rectangle {
                 id: swPresetCard
+                required property var modelData
+                required property int index
                 width: parent.width
-                implicitHeight: (root.editingSoftwareIndex === index) ? (swCardColItem.implicitHeight + Theme.spacingM * 2) : 48
+                implicitHeight: (root.editingSoftwareIndex === swPresetCard.index) ? (swCardColItem.implicitHeight + Theme.spacingM * 2) : 48
                 radius: Theme.cornerRadius
                 color: Theme.surfaceContainer
-                border.color: (root.editingSoftwareIndex === index) ? Theme.primary : (modelData.visible ? Theme.primary : Theme.surfaceContainerHighest)
-                border.width: (root.editingSoftwareIndex === index) ? 2 : 1
+                border.color: (root.editingSoftwareIndex === swPresetCard.index) ? Theme.primary : (swPresetCard.modelData.visible ? Theme.primary : Theme.surfaceContainerHighest)
+                border.width: (root.editingSoftwareIndex === swPresetCard.index) ? 2 : 1
                 clip: true
 
                 Behavior on implicitHeight {
@@ -936,30 +949,30 @@ Column {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: (root.editingSoftwareIndex === index) ? Theme.spacingM : Theme.spacingS
+                    anchors.margins: (root.editingSoftwareIndex === swPresetCard.index) ? Theme.spacingM : Theme.spacingS
                     spacing: Theme.spacingM
 
                     PresetCardHeader {
-                        modelData: modelData
-                        rowIndex: index
+                        presetData: swPresetCard.modelData
+                        rowIndex: swPresetCard.index
                         totalCount: root.currentSoftwarePresetConfig.length
-                        iconName: root.getSoftwarePresetIcon(modelData.id, modelData.label)
-                        isActive: root.isSoftwarePresetActive(modelData.id, modelData.label)
+                        iconName: root.getSoftwarePresetIcon(swPresetCard.modelData.id, swPresetCard.modelData.label)
+                        isActive: root.isSoftwarePresetActive(swPresetCard.modelData.id, swPresetCard.modelData.label)
                         activeBadgeText: root.tr("Активен в EasyEffects")
-                        isEditing: root.editingSoftwareIndex === index
-                        onSelected: root.setActiveSoftwarePreset(modelData.id)
-                        onEditToggled: root.openSoftwarePresetEditor(index)
-                        onVisibilityToggled: root.toggleSoftwarePresetVisibility(index)
-                        onMoveUp: root.moveSoftwarePresetUp(index)
-                        onMoveDown: root.moveSoftwarePresetDown(index)
-                        onDeleted: root.deleteCustomSoftwarePreset(index)
+                        isEditing: root.editingSoftwareIndex === swPresetCard.index
+                        onSelected: root.setActiveSoftwarePreset(swPresetCard.modelData.id)
+                        onEditToggled: root.openSoftwarePresetEditor(swPresetCard.index)
+                        onVisibilityToggled: root.toggleSoftwarePresetVisibility(swPresetCard.index)
+                        onMoveUp: root.moveSoftwarePresetUp(swPresetCard.index)
+                        onMoveDown: root.moveSoftwarePresetDown(swPresetCard.index)
+                        onDeleted: root.deleteCustomSoftwarePreset(swPresetCard.index)
                     }
 
                     // Expandable 10-band studio EQ editor (-15..+15 dB) + EasyEffects integration
                     Column {
                         width: parent.width
                         spacing: Theme.spacingM
-                        visible: root.editingSoftwareIndex === index
+                        visible: root.editingSoftwareIndex === swPresetCard.index
 
                         // 1. Панель регулировки Pre-Amp (Headroom для компенсации клиппинга)
                         Rectangle {
@@ -970,27 +983,28 @@ Column {
                             border.color: (root.editingSoftwarePreamp > 0) ? Theme.error : ((root.editingSoftwarePreamp < 0) ? Theme.primary : Theme.surfaceContainerHigh)
                             border.width: 1
 
-                            Row {
+                            Flow {
                                 id: swPreampRow
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.top: parent.top
                                 anchors.margins: Theme.spacingS
                                 spacing: Theme.spacingS
 
                                 DIcon {
                                     name: "speed"
                                     size: Theme.fontSizeMedium
+                                    height: 24
                                     color: (root.editingSoftwarePreamp > 0) ? Theme.error : ((root.editingSoftwarePreamp < 0) ? Theme.primary : Theme.surfaceText)
-                                    anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 StyledText {
                                     text: "Pre-Amp (Headroom):"
+                                    height: 24
+                                    verticalAlignment: Text.AlignVCenter
                                     font.pixelSize: Theme.fontSizeSmall
                                     font.weight: Font.Medium
                                     color: Theme.surfaceText
-                                    anchors.verticalCenter: parent.verticalCenter
                                 }
 
                                 Rectangle {
@@ -998,7 +1012,6 @@ Column {
                                     width: swPreampValText.implicitWidth + 14
                                     radius: 4
                                     color: (root.editingSoftwarePreamp > 0) ? Theme.errorContainer : ((root.editingSoftwarePreamp < 0) ? Theme.primaryContainer : Theme.surfaceContainer)
-                                    anchors.verticalCenter: parent.verticalCenter
 
                                     StyledText {
                                         id: swPreampValText
@@ -1038,7 +1051,7 @@ Column {
                                     text: root.tr("Компенсация цифрового клиппинга при усилении частот")
                                     font.pixelSize: Theme.fontSizeXSmall - 1
                                     color: Theme.surfaceTextAlpha
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, swPreampRow.width)
                                     elide: Text.ElideRight
                                 }
                             }
@@ -1243,8 +1256,8 @@ Column {
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
                                 onClicked: {
-                                    if (!root.isSoftwarePresetActive(modelData.id, modelData.label)) {
-                                        root.setActiveSoftwarePreset(modelData.id);
+                                    if (!root.isSoftwarePresetActive(swPresetCard.modelData.id, swPresetCard.modelData.label)) {
+                                        root.setActiveSoftwarePreset(swPresetCard.modelData.id);
                                     }
                                     Quickshell.execDetached([root.ctlBin, "open-easyeffects"]);
                                     if (typeof ToastService !== "undefined") {
@@ -1259,13 +1272,13 @@ Column {
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
                                 onClicked: {
-                                    root.syncFromEEProc.command = [root.ctlBin, "software-eq-sync-ee", modelData.id];
+                                    root.syncFromEEProc.command = [root.ctlBin, "software-eq-sync-ee", swPresetCard.modelData.id];
                                     root.syncFromEEProc.running = true;
                                 }
                             }
 
                             DButton {
-                                text: modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
+                                text: swPresetCard.modelData.builtin ? root.tr("Сбросить к заводским") : root.tr("Сбросить в 0 dB")
                                 iconName: "restore"
                                 variant: "tonal"
                                 buttonHeight: Theme.buttonHeightS
@@ -1285,7 +1298,7 @@ Column {
                                 iconName: "expand_less"
                                 variant: "text"
                                 buttonHeight: Theme.buttonHeightS
-                                onClicked: root.openSoftwarePresetEditor(index)
+                                onClicked: root.openSoftwarePresetEditor(swPresetCard.index)
                             }
                         }
                     }
@@ -1295,7 +1308,7 @@ Column {
     }
 
     // Общие системные утилиты
-    Row {
+    Flow {
         spacing: Theme.spacingS
         width: parent.width
 
