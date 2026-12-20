@@ -152,6 +152,22 @@ class StorageAndRuntimeTests(unittest.TestCase):
             )
             self.assertTrue(os.path.islink(os.path.join(fake_home, ".local", "bin", "rhs-ctl")))
 
+    def test_patch_spatial_conf_home_supports_var_home_and_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, "spatial-7.1.conf")
+            with open(conf, "w", encoding="utf-8") as f:
+                f.write('filename = "/var/home/alice/.config/blackshark/hrir/active.wav"\n')
+            with mock.patch("os.path.expanduser", return_value="/home/bob"):
+                runtime.patch_spatial_conf_home(conf)
+            with open(conf, "r", encoding="utf-8") as f:
+                self.assertEqual(f.read(), 'filename = "/home/bob/.config/blackshark/hrir/active.wav"\n')
+            with open(conf, "w", encoding="utf-8") as f:
+                f.write('filename = "/root/.config/blackshark/hrir/active.wav"\n')
+            with mock.patch("os.path.expanduser", return_value="/var/home/charlie"):
+                runtime.patch_spatial_conf_home(conf)
+            with open(conf, "r", encoding="utf-8") as f:
+                self.assertEqual(f.read(), 'filename = "/var/home/charlie/.config/blackshark/hrir/active.wav"\n')
+
 
 if __name__ == "__main__":
     unittest.main()

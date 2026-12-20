@@ -103,6 +103,16 @@ class EasyEffectsAndDistroTests(unittest.TestCase):
         ):
             self.assertTrue(easyeffects.is_easyeffects_process_running())
 
+    def test_ee_socket_prefers_xdg_runtime_dir(self):
+        with (
+            mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/tmp/custom-run"}),
+            mock.patch("shutil.which", side_effect=lambda b: "/usr/bin/easyeffects" if b == "easyeffects" else None),
+        ):
+            backend, _cmd, _cfg, _data, sockets = easyeffects._resolve_ee_backend()
+        self.assertEqual(backend, "native")
+        self.assertEqual(sockets[0], "/tmp/custom-run/EasyEffectsServer")
+        self.assertIn(f"/run/user/{os.getuid()}/EasyEffectsServer", sockets)
+
 
 if __name__ == "__main__":
     unittest.main()

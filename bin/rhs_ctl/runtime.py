@@ -73,7 +73,11 @@ def _sync_hrir_and_udev(home_dir):
         try:
             with open(udev_src, "rb") as f:
                 src_bytes = f.read()
-            dst_bytes = open(udev_dst, "rb").read() if os.path.exists(udev_dst) else b""
+            if os.path.exists(udev_dst):
+                with open(udev_dst, "rb") as df:
+                    dst_bytes = df.read()
+            else:
+                dst_bytes = b""
             if src_bytes != dst_bytes:
                 shutil.copy2(udev_src, udev_dst)
         except Exception:
@@ -165,7 +169,11 @@ def patch_spatial_conf_home(sp_conf_path):
     try:
         content = read_text_safe(sp_conf_path, "")
         home_dir = os.path.expanduser("~")
-        new_c = re.sub(r"(@USER_HOME@|/home/[^/]+)/\.config/blackshark", f"{home_dir}/.config/blackshark", content)
+        new_c = re.sub(
+            r"(@USER_HOME@|/var/home/[^/]+|/home/[^/]+|/root)/\.config/blackshark",
+            lambda _m: f"{home_dir}/.config/blackshark",
+            content,
+        )
         if new_c and new_c != content:
             atomic_write_text(sp_conf_path, new_c)
     except Exception:

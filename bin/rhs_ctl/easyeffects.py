@@ -126,20 +126,30 @@ def _detect_ee_major_version(cmd_prefix, config_dir, data_dir):
     return None
 
 
+def _ee_runtime_dirs():
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    fallback = f"/run/user/{os.getuid()}"
+    dirs = [xdg] if xdg and os.path.isabs(xdg) else []
+    if fallback not in dirs:
+        dirs.append(fallback)
+    return dirs
+
+
 def _resolve_ee_backend():
-    uid = os.getuid()
+    rdirs = _ee_runtime_dirs()
     native_bin = shutil.which("easyeffects")
     if native_bin:
-        return "native", [native_bin], os.path.expanduser("~/.config/easyeffects"), os.path.expanduser("~/.local/share/easyeffects"), [f"/run/user/{uid}/EasyEffectsServer"]
+        return "native", [native_bin], os.path.expanduser("~/.config/easyeffects"), os.path.expanduser("~/.local/share/easyeffects"), [f"{d}/EasyEffectsServer" for d in rdirs]
     if _has_flatpak_easyeffects():
         fb = shutil.which("flatpak") or "flatpak"
+        socks = [f"{d}/app/com.github.wwmm.easyeffects/EasyEffectsServer" for d in rdirs] + [f"{d}/EasyEffectsServer" for d in rdirs]
         return (
             "flatpak", [fb, "run", "com.github.wwmm.easyeffects"],
             os.path.expanduser("~/.var/app/com.github.wwmm.easyeffects/config/easyeffects"),
             os.path.expanduser("~/.var/app/com.github.wwmm.easyeffects/data/easyeffects"),
-            [f"/run/user/{uid}/app/com.github.wwmm.easyeffects/EasyEffectsServer", f"/run/user/{uid}/EasyEffectsServer"],
+            socks,
         )
-    return "none", [], os.path.expanduser("~/.config/easyeffects"), os.path.expanduser("~/.local/share/easyeffects"), [f"/run/user/{uid}/EasyEffectsServer"]
+    return "none", [], os.path.expanduser("~/.config/easyeffects"), os.path.expanduser("~/.local/share/easyeffects"), [f"{d}/EasyEffectsServer" for d in rdirs]
 
 
 def get_ee_env():
