@@ -993,6 +993,52 @@ PluginComponent {
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.MiddleButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    AudioService.toggleMicMute();
+                    ToastService.showInfo(
+                        root.tr("Микрофон гарнитуры"),
+                        (AudioService.source && AudioService.source.audio && AudioService.source.audio.muted) ? root.tr("Заглушен (Muted)") : root.tr("Активен (Включен)"),
+                        "",
+                        (AudioService.source && AudioService.source.audio && AudioService.source.audio.muted) ? "mic_off" : "mic"
+                    );
+                }
+            }
+        }
+    }
+
+    // --- DankBar Vertical Pill Component ---
+    verticalBarPill: Component {
+        Item {
+            implicitWidth: root.widgetThickness
+            implicitHeight: vPillCol.implicitHeight
+
+            Column {
+                id: vPillCol
+                anchors.centerIn: parent
+                spacing: 2
+
+                DIcon {
+                    name: (root.showMicStatusInTray && root.isMicMuted) ? "mic_off" : root.barIcon
+                    size: root.iconSize
+                    color: (root.showMicStatusInTray && root.isMicMuted) ? Theme.error : root.barColor
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+
+                StyledText {
+                    visible: root.showBatteryPercentInTray
+                    text: (!root.isConnected || !root.hasBattery || root.batteryLevel < 0) ? "RHS" : (root.batteryLevel + "%")
+                    font.pixelSize: Math.max(9, root.textSize - 2)
+                    font.weight: Font.Medium
+                    color: root.barColor
+                    anchors.horizontalCenter: parent.horizontalCenter
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.MiddleButton
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     AudioService.toggleMicMute();
                     ToastService.showInfo(
@@ -1017,7 +1063,8 @@ PluginComponent {
                     return root.tr("Гарнитура не подключена");
                 var trLabel = root.deviceTransport || "2.4 GHz";
                 if (root.hasBattery && root.batteryLevel >= 0) {
-                    return trLabel + " • " + root.batteryLevel + "%" + (root.heavyTimeText !== "" ? (" • " + root.heavyTimeText) : "");
+                    var statusPart = root.isCharging ? root.tr("Зарядка") : root.heavyTimeText;
+                    return trLabel + " • " + root.batteryLevel + "%" + (statusPart !== "" ? (" • " + statusPart) : "");
                 }
                 return trLabel + " • " + root.tr("Подключено");
             }
@@ -1100,17 +1147,17 @@ PluginComponent {
                     function onTraySectionsConfigChanged() { bodyContainer.relayout(); }
                 }
 
-        // 1. Полоса заряда аккумулятора
+        // 1. Battery progress bar
         Item {
             id: sec_batteryBar
             width: parent.width
-            implicitHeight: 8
+            implicitHeight: 6
             height: implicitHeight
             readonly property bool shouldShow: root.hasBattery && root.isConnected && root.batteryLevel >= 0
             onHeightChanged: bodyContainer.relayout()
             Rectangle {
                 anchors.fill: parent
-                radius: 4
+                radius: 3
                 color: Theme.surfaceContainerHighest
                 clip: true
 
@@ -1120,7 +1167,7 @@ PluginComponent {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: Math.max(0, Math.min(parent.width, Math.round(parent.width * (root.batteryLevel / 100.0))))
-                    radius: 4
+                    radius: 3
                     color: {
                         if (root.isCharging) return Theme.info;
                         if (root.batteryLevel <= root.criticalThreshold) return Theme.error;
@@ -1136,16 +1183,15 @@ PluginComponent {
 
         }
 
-        // 2. Предупреждение о перенаправлении аудиопотока
+        // 2. Audio routing warning
         Rectangle {
             id: sec_sinkWarning
             width: parent.width
             implicitHeight: 38
             height: implicitHeight
             radius: Theme.cornerRadius
-            color: Theme.surfaceContainer
-            border.color: Theme.error
-            border.width: 1
+            color: Theme.errorContainer
+            border.width: 0
             readonly property bool shouldShow: root.isConnected && !root.isHeadsetActiveSink
             onHeightChanged: bodyContainer.relayout()
             Row {
@@ -1182,74 +1228,73 @@ PluginComponent {
 
         }
 
-        // 3. Управление громкостью наушников и мутом микрофона
+        // 3. Compact 1-row volume slider + mic mute toggle
         Rectangle {
             id: sec_volumeControl
             width: parent.width
-            implicitHeight: audioRow.implicitHeight + Theme.spacingS * 2
+            implicitHeight: volRow.implicitHeight + Theme.spacingXS * 2
             height: implicitHeight
             radius: Theme.cornerRadius
             color: Theme.surfaceContainer
             readonly property bool shouldShow: true
             onHeightChanged: bodyContainer.relayout()
-            Column {
-                id: audioRow
+            Row {
+                id: volRow
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: Theme.spacingS
+                anchors.leftMargin: Theme.spacingXS
+                anchors.rightMargin: Theme.spacingXS
+                anchors.topMargin: Theme.spacingXS
                 spacing: Theme.spacingXS
 
-                Row {
-                    width: parent.width
-                    spacing: Theme.spacingS
-
-                    DIcon {
-                        name: AudioService.volumeIcon(root.currentVolume, root.isSinkMuted)
-                        size: Theme.fontSizeMedium
-                        color: Theme.surfaceVariantText
-                        anchors.verticalCenter: parent.verticalCenter
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: AudioService.toggleMute()
-                        }
-                    }
-
-                    DSlider {
-                        width: parent.width - 90
-                        size: "s"
-                        minimum: 0
-                        maximum: 100
-                        value: Math.round(root.currentVolume * 100)
-                        onSliderValueChanged: val => AudioService.setVolume(val)
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    StyledText {
-                        text: Math.round(root.currentVolume * 100) + "%"
-                        font.pixelSize: Theme.fontSizeSmall
-                        font.weight: Font.Medium
-                        color: Theme.surfaceText
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 36
-                        horizontalAlignment: Text.AlignRight
-                    }
+                DActionButton {
+                    id: volMuteBtn
+                    iconName: AudioService.volumeIcon(root.currentVolume, root.isSinkMuted)
+                    iconSize: 18
+                    buttonSize: Theme.buttonHeightXS
+                    iconColor: root.isSinkMuted ? Theme.error : Theme.surfaceVariantText
+                    tooltipText: root.isSinkMuted ? root.tr("Вкл") : root.tr("Выкл")
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: AudioService.toggleMute()
                 }
 
-                DButton {
-                    width: parent.width
-                    text: root.isMicMuted ? root.tr("Микрофон заглушен (Muted)") : root.tr("Микрофон активен (Говорите)")
+                DSlider {
+                    width: Math.max(80, parent.width - volMuteBtn.width - volPctText.width - micMuteBtn.width - Theme.spacingXS * 3)
+                    size: "s"
+                    minimum: 0
+                    maximum: 100
+                    value: Math.round(root.currentVolume * 100)
+                    onSliderValueChanged: val => AudioService.setVolume(val)
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                StyledText {
+                    id: volPctText
+                    text: Math.round(root.currentVolume * 100) + "%"
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceText
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 36
+                    horizontalAlignment: Text.AlignRight
+                }
+
+                DActionButton {
+                    id: micMuteBtn
                     iconName: root.isMicMuted ? "mic_off" : "mic"
-                    variant: root.isMicMuted ? "filled" : "tonal"
-                    danger: root.isMicMuted
-                    buttonHeight: Theme.buttonHeightXS
+                    iconSize: 18
+                    buttonSize: Theme.buttonHeightXS
+                    backgroundColor: root.isMicMuted ? Theme.errorContainer : "transparent"
+                    iconColor: root.isMicMuted ? Theme.error : Theme.primary
+                    tooltipText: root.isMicMuted ? root.tr("Микрофон заглушен (Muted)") : root.tr("Микрофон активен (Говорите)")
+                    anchors.verticalCenter: parent.verticalCenter
                     onClicked: AudioService.toggleMicMute()
                 }
             }
-
         }
 
-        // 4. Улучшения звука гарнитуры (Synapse Quick Toggles)
+        // 4. Audio enhancements (compact quick toggles)
         Rectangle {
             id: sec_enhancements
             width: parent.width
@@ -1267,30 +1312,11 @@ PluginComponent {
                 anchors.margins: Theme.spacingS
                 spacing: Theme.spacingXS
 
-                Item {
-                    width: parent.width
-                    implicitHeight: 24
-
-                    Row {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.spacingXS
-
-                        DIcon {
-                            name: "auto_fix_high"
-                            size: Theme.fontSizeSmall
-                            color: Theme.primary
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        StyledText {
-                            text: root.tr("Улучшения звука (Synapse)")
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.weight: Font.Bold
-                            color: Theme.surfaceText
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
+                StyledText {
+                    text: root.tr("Улучшения")
+                    font.pixelSize: Theme.fontSizeXSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceVariantText
                 }
 
                 Row {
@@ -1303,6 +1329,7 @@ PluginComponent {
                         iconName: "graphic_eq"
                         variant: root.bassBoostActive ? "filled" : "tonal"
                         buttonHeight: Theme.buttonHeightXS
+                        tooltipText: "Bass Boost"
                         onClicked: root.toggleBassBoost()
                     }
 
@@ -1312,6 +1339,7 @@ PluginComponent {
                         iconName: "record_voice_over"
                         variant: root.voiceClarityActive ? "filled" : "tonal"
                         buttonHeight: Theme.buttonHeightXS
+                        tooltipText: "Voice Clarity"
                         onClicked: root.toggleVoiceClarity()
                     }
 
@@ -1321,6 +1349,7 @@ PluginComponent {
                         iconName: "compress"
                         variant: root.soundNormActive ? "filled" : "tonal"
                         buttonHeight: Theme.buttonHeightXS
+                        tooltipText: "Sound Normalization"
                         onClicked: root.toggleSoundNormalization()
                     }
 
@@ -1330,14 +1359,14 @@ PluginComponent {
                         iconName: "surround_sound"
                         variant: root.spatialActive ? "filled" : "tonal"
                         buttonHeight: Theme.buttonHeightXS
+                        tooltipText: "7.1 Spatial Audio"
                         onClicked: root.toggleSpatialAudio()
                     }
                 }
             }
-
         }
 
-        // 5. Самопрослушивание микрофона (Hardware Sidetone)
+        // 5. Sidetone (native DToggle + progressive slider)
         Rectangle {
             id: sec_sidetone
             width: parent.width
@@ -1353,40 +1382,45 @@ PluginComponent {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: Theme.spacingS
-                spacing: Theme.spacingS
+                spacing: root.sidetoneEnabled ? Theme.spacingS : 0
 
                 Item {
                     width: parent.width
-                    implicitHeight: 24
+                    implicitHeight: Math.max(24, sideToggle.implicitHeight)
+                    height: implicitHeight
 
                     Row {
                         anchors.left: parent.left
+                        anchors.right: sideToggle.left
+                        anchors.rightMargin: Theme.spacingS
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.spacingXS
 
                         DIcon {
                             name: "hearing"
-                            size: Theme.fontSizeSmall
-                            color: Theme.primary
+                            size: 18
+                            color: root.sidetoneEnabled ? Theme.primary : Theme.surfaceVariantText
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         StyledText {
                             text: root.tr("Самопрослушивание")
                             font.pixelSize: Theme.fontSizeSmall
-                            font.weight: Font.Bold
+                            font.weight: Font.Medium
                             color: Theme.surfaceText
+                            elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
-                    DButton {
+                    DToggle {
+                        id: sideToggle
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.sidetoneEnabled ? root.tr("Вкл") : root.tr("Выкл")
-                        variant: root.sidetoneEnabled ? "filled" : "tonal"
-                        buttonHeight: Theme.buttonHeightXS
-                        onClicked: root.toggleSidetone()
+                        checked: root.sidetoneEnabled
+                        onToggled: isChecked => {
+                            if (isChecked !== root.sidetoneEnabled) root.toggleSidetone();
+                        }
                     }
                 }
 
@@ -1396,6 +1430,7 @@ PluginComponent {
                     visible: root.sidetoneEnabled
 
                     StyledText {
+                        id: sideVolLabel
                         text: root.tr("Громкость:")
                         font.pixelSize: Theme.fontSizeSmall - 1
                         color: Theme.surfaceVariantText
@@ -1403,7 +1438,7 @@ PluginComponent {
                     }
 
                     DSlider {
-                        width: parent.width - 120
+                        width: Math.max(80, parent.width - sideVolLabel.implicitWidth - sideVolVal.width - Theme.spacingS * 2)
                         size: "s"
                         minimum: 0
                         maximum: 15
@@ -1413,16 +1448,16 @@ PluginComponent {
                     }
 
                     StyledText {
+                        id: sideVolVal
                         text: root.sidetoneLevel + "/15"
                         font.pixelSize: Theme.fontSizeSmall - 1
                         color: Theme.surfaceText
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 32
+                        width: 34
                         horizontalAlignment: Text.AlignRight
                     }
                 }
             }
-
         }
 
         // 6. Двухрежимный эквалайзер: Аппаратный (Чип) и Студийный (EasyEffects)
@@ -1443,47 +1478,55 @@ PluginComponent {
                 anchors.margins: Theme.spacingS
                 spacing: Theme.spacingS
 
-                // EQ Header Bar
+                // EQ Header Bar (elide long preset names so they never hit chevron)
                 Item {
                     width: parent.width
-                    implicitHeight: 28
+                    implicitHeight: Theme.buttonHeightXS
+                    height: implicitHeight
 
                     Row {
                         anchors.left: parent.left
+                        anchors.right: eqExpandBtn.left
+                        anchors.rightMargin: Theme.spacingXS
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.spacingXS
+                        clip: true
 
                         DIcon {
                             name: "tune"
-                            size: Theme.fontSizeSmall
+                            size: 18
                             color: Theme.primary
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         StyledText {
+                            id: eqHeaderTitle
                             text: root.tr("Эквалайзер")
                             font.pixelSize: Theme.fontSizeSmall
-                            font.weight: Font.Bold
+                            font.weight: Font.Medium
                             color: Theme.surfaceText
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         StyledText {
-                            text: (root.eqMode === "hardware") ? ("(" + root.tr(root.activePreset) + ")") : ("(" + root.tr(root.activeSoftwarePreset) + ")")
+                            text: (root.eqMode === "hardware") ? root.tr(root.activePreset) : root.tr(root.activeSoftwarePreset)
                             font.pixelSize: Theme.fontSizeSmall - 1
                             color: Theme.primary
                             anchors.verticalCenter: parent.verticalCenter
                             elide: Text.ElideRight
-                            maximumLineCount: 1
+                            width: Math.max(40, parent.width - eqHeaderTitle.implicitWidth - 30)
                         }
                     }
 
-                    DButton {
+                    DActionButton {
+                        id: eqExpandBtn
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         iconName: root.isEqExpanded ? "expand_less" : "expand_more"
-                        variant: "tonal"
-                        buttonHeight: Theme.buttonHeightXS
+                        iconSize: 18
+                        buttonSize: Theme.buttonHeightXS
+                        iconColor: Theme.surfaceVariantText
+                        tooltipText: root.isEqExpanded ? root.tr("Свернуть") : root.tr("Настроить")
                         onClicked: root.isEqExpanded = !root.isEqExpanded
                     }
                 }
@@ -1522,6 +1565,7 @@ PluginComponent {
 
                     Row {
                         anchors.left: parent.left
+                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
 
@@ -1534,24 +1578,36 @@ PluginComponent {
                         }
 
                         StyledText {
+                            width: Math.max(40, parent.width - 12)
                             text: (root.hasHwEq && root.eqMode === "hardware")
                                 ? root.tr("Чип: 10 полос (0 мс) • EasyEffects EQ: Обход")
                                 : (root.hasHwEq ? root.tr("Чип: Flat (0 дБ) • EasyEffects EQ активен") : root.tr("Режим: Студийный 64-bit EQ (EasyEffects)"))
                             font.pixelSize: Theme.fontSizeXSmall
                             color: Theme.surfaceVariantText
+                            elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
                 }
 
-                // Preset Pills Row (Configurable order & visibility)
+                // Preset Pills Row (horizontal scroll with mouse wheel)
                 Flickable {
+                    id: presetFlick
                     width: parent.width
                     height: 32
                     implicitHeight: 32
                     contentWidth: presetsRow.implicitWidth
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+
+                    WheelHandler {
+                        onWheel: event => {
+                            var delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                            var maxX = Math.max(0, presetFlick.contentWidth - presetFlick.width);
+                            presetFlick.contentX = Math.max(0, Math.min(maxX, presetFlick.contentX - delta * 0.5));
+                            event.accepted = true;
+                        }
+                    }
 
                     Row {
                         id: presetsRow
@@ -1617,10 +1673,11 @@ PluginComponent {
                             spacing: Theme.spacingXS
 
                             DButton {
-                                text: root.livePreview ? root.tr("Предпросмотр: Вкл") : root.tr("Предпросмотр: Выкл")
-                                iconName: root.livePreview ? "check_box" : "check_box_outline_blank"
+                                text: "Live"
+                                iconName: root.livePreview ? "bolt" : "pause"
                                 variant: root.livePreview ? "filled" : "tonal"
                                 buttonHeight: Theme.buttonHeightXS
+                                tooltipText: root.livePreview ? root.tr("Предпросмотр: Вкл") : root.tr("Предпросмотр: Выкл")
                                 onClicked: root.livePreview = !root.livePreview
                             }
 
@@ -1686,14 +1743,14 @@ PluginComponent {
 
         }
 
-        // 7. Кнопка запуска EasyEffects
+        // 7. EasyEffects shortcut
         DButton {
             id: sec_easyEffects
             width: parent.width
             text: "EasyEffects"
             iconName: "tune"
-            variant: "tonal"
-            buttonHeight: Theme.buttonHeightS
+            variant: "outlined"
+            buttonHeight: Theme.buttonHeightXS
             implicitHeight: buttonHeight
             height: implicitHeight
             readonly property bool shouldShow: true

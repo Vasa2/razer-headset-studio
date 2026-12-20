@@ -1,11 +1,12 @@
 """Runtime bootstrap for HRIR assets, spatial filter-chain config, systemd units, and CLI links."""
 
+from array import array
 import math
 import os
 import re
 import shutil
-import struct
 import subprocess
+import sys
 import wave
 
 from .constants import (
@@ -136,27 +137,26 @@ def ensure_volume_sync_service_running():
 
 def generate_default_channel_test_wav(path):
     """Synthesize an 8-channel (7.1) directional test tone WAV if none exists."""
-    sr = 48000
-    dur = 0.45
-    gap = 0.12
+    sr, dur, gap = 48000, 0.45, 0.12
     # Channel order: FL(0), FR(1), FC(2), LFE(3), RL(4), RR(5), SL(6), SR(7)
     order = ((0, 523.25), (2, 659.25), (1, 587.33), (7, 493.88), (5, 440.0), (4, 392.0), (6, 466.16), (3, 75.0))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    n_tone, n_gap = int(sr * dur), int(sr * gap)
+    gap_bytes = b"\x00\x00" * (8 * n_gap)
     with wave.open(path, "wb") as wf:
         wf.setnchannels(8)
         wf.setsampwidth(2)
         wf.setframerate(sr)
-        frames = bytearray()
-        n_tone = int(sr * dur)
-        n_gap = int(sr * gap)
         for ch_idx, freq in order:
+            buf = array("h", [0]) * (8 * n_tone)
+            omega = 2.0 * math.pi * freq / sr
             for i in range(n_tone):
                 env = min(1.0, i / 400.0) * min(1.0, (n_tone - i) / 600.0)
-                val = int(12000 * env * math.sin(2.0 * math.pi * freq * i / sr))
-                for ch in range(8):
-                    frames += struct.pack("<h", val if ch == ch_idx else 0)
-            frames += b"\x00\x00" * (8 * n_gap)
-        wf.writeframes(bytes(frames))
+                buf[i * 8 + ch_idx] = int(12000 * env * math.sin(omega * i))
+            if sys.byteorder == "big":
+                buf.byteswap()
+            wf.writeframes(buf.tobytes())
+            wf.writeframes(gap_bytes)
 
 
 def patch_spatial_conf_home(sp_conf_path):

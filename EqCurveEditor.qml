@@ -83,12 +83,13 @@ Rectangle {
     }
 
     StyledText {
-        x: 4
-        y: editorRoot.zeroY - 10
+        visible: editorRoot.showBackground && Math.abs(editorRoot._bandAt(0)) >= 1.2
+        x: 6
+        y: editorRoot.zeroY - 12
         text: "0"
         font.pixelSize: Theme.fontSizeXSmall - 1
         color: Theme.surfaceTextAlpha
-        opacity: 0.5
+        opacity: 0.45
     }
 
     Canvas {
@@ -190,14 +191,25 @@ Rectangle {
                     }
                 }
 
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: colItem.tY - 4
+                    width: 24
+                    height: colItem.trackH + 8
+                    radius: 12
+                    color: Theme.primary
+                    opacity: colMouse.containsMouse || colMouse.pressed ? 0.08 : (colItem.activeFocus ? 0.06 : 0.0)
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                }
+
                 StyledText {
                     anchors.top: parent.top
                     anchors.topMargin: editorRoot.showBackground ? 2 : 0
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: editorRoot._formatDb(colItem.bandVal)
                     font.pixelSize: Theme.fontSizeXSmall
-                    font.bold: colItem.bandVal !== 0
-                    color: colItem.bandVal !== 0 ? Theme.primary : Theme.surfaceTextAlpha
+                    font.bold: colItem.bandVal !== 0 || colMouse.containsMouse || colMouse.pressed
+                    color: (colItem.bandVal !== 0 || colMouse.containsMouse || colMouse.pressed) ? Theme.primary : Theme.surfaceTextAlpha
                 }
 
                 Rectangle {
@@ -211,14 +223,16 @@ Rectangle {
                 }
 
                 Rectangle {
-                    width: 14
-                    height: 14
-                    radius: 7
-                    x: parent.width / 2 - 7
-                    y: colItem.tY + colItem.trackH * ((editorRoot.maxDb - colItem.bandVal) / editorRoot.rangeDb) - 7
+                    width: (colMouse.containsMouse || colMouse.pressed || colItem.activeFocus) ? 16 : 14
+                    height: width
+                    radius: width / 2
+                    x: parent.width / 2 - width / 2
+                    y: colItem.tY + colItem.trackH * ((editorRoot.maxDb - colItem.bandVal) / editorRoot.rangeDb) - height / 2
                     color: Theme.surface
-                    border.color: (colItem.activeFocus || colItem.bandVal !== 0) ? Theme.primary : Theme.surfaceVariantText
-                    border.width: colItem.activeFocus ? 2.5 : 2
+                    border.color: (colItem.activeFocus || colMouse.containsMouse || colMouse.pressed || colItem.bandVal !== 0) ? Theme.primary : Theme.surfaceVariantText
+                    border.width: (colItem.activeFocus || colMouse.pressed) ? 2.5 : 2
+
+                    Behavior on width { NumberAnimation { duration: 100 } }
 
                     Rectangle {
                         anchors.centerIn: parent
@@ -235,10 +249,11 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: (editorRoot.freqLabels && colItem.index < editorRoot.freqLabels.length) ? editorRoot.freqLabels[colItem.index] : ""
                     font.pixelSize: editorRoot.showBackground ? (Theme.fontSizeXSmall - 1) : Theme.fontSizeXSmall
-                    color: Theme.surfaceVariantText
+                    color: (colMouse.containsMouse || colMouse.pressed) ? Theme.surfaceText : Theme.surfaceVariantText
                 }
 
                 MouseArea {
+                    id: colMouse
                     anchors.left: parent.left
                     anchors.right: parent.right
                     y: editorRoot.showBackground ? 0 : colItem.tY

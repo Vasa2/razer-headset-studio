@@ -257,8 +257,8 @@ def cmd_sync(fd):
 def should_handle_subscribe_event(line):
     """Classify relevant PipeWire pactl subscribe lines into (is_sink_evt, is_source_new_evt)."""
     low = line.lower()
-    is_sink_evt = ("sink" in low) and any(op in low for op in ("change", "new", "remove"))
-    is_source_evt = ("source" in low) and ("new" in low) and ("source-output" not in low)
+    is_sink_evt = ("on sink " in low or low.endswith("on sink")) and ("sink-input" not in low) and any(op in low for op in ("change", "new", "remove"))
+    is_source_evt = ("on source " in low or low.endswith("on source")) and ("new" in low) and ("source-output" not in low)
     return is_sink_evt, is_source_evt
 
 
@@ -337,6 +337,7 @@ def _run_subscribe_loop(hw_sink, state, mtime, hotplug_ts):
                 state, next_ignore = _sync_step_state(hw_sink, def_sink, state, now)
                 if next_ignore:
                     ignore_until = next_ignore
+        return hw_sink, state
     finally:
         if proc.poll() is None:
             try:
@@ -346,8 +347,7 @@ def _run_subscribe_loop(hw_sink, state, mtime, hotplug_ts):
                 pass
 
 
-def cmd_volume_sync():
-    """Bidirectional volume/mute sync and hotplug routing daemon between physical and virtual sinks."""
+def _sync_initial_volume_state():
     hw_sink = get_blackshark_sink_name()
     sync_audio_routing_on_hotplug(hw_sink)
     def_sink, l_hw_v, l_hw_m = get_current_default_sink(), get_sink_volume_percent(hw_sink), is_sink_muted(hw_sink)
@@ -356,14 +356,19 @@ def cmd_volume_sync():
         set_sink_muted(def_sink, l_hw_m)
     l_v_v = get_sink_volume_percent(def_sink) if def_sink else l_hw_v
     l_v_m = is_sink_muted(def_sink) if def_sink else l_hw_m
-    state = (l_hw_v, l_hw_m, l_v_v, l_v_m)
+    return hw_sink, (l_hw_v, l_hw_m, l_v_v, l_v_m)
+
+
+def cmd_volume_sync():
+    """Bidirectional volume/mute sync and hotplug routing daemon between physical and virtual sinks."""
+    hw_sink, state = _sync_initial_volume_state()
     while True:
         if not shutil.which("pactl"):
             time.sleep(5.0)
             continue
         try:
             mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
-            _run_subscribe_loop(hw_sink, state, mtime, time.monotonic())
+            hw_sink, state = _run_subscribe_loop(hw_sink, state, mtime, time.monotonic())
         except Exception:
-            pass
+            hw_sink, state = _sync_initial_volume_state()
         time.sleep(1.5)

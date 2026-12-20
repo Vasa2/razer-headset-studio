@@ -85,6 +85,28 @@ class StorageAndRuntimeTests(unittest.TestCase):
         self.assertEqual(storage.normalize_sound_norm_level(8), 8)
         self.assertEqual(storage.normalize_sound_norm_level(0), 1)
 
+    def test_corrupted_numeric_fields_and_channel_test_wav(self):
+        import wave
+
+        with tempfile.TemporaryDirectory() as tmp:
+            side_f = os.path.join(tmp, "sidetone.json")
+            mic_f = os.path.join(tmp, "mic.json")
+            wav_f = os.path.join(tmp, "test71.wav")
+            storage.atomic_write_json(side_f, {"enabled": True, "level": "broken"})
+            storage.atomic_write_json(mic_f, {"gate_threshold": "bad", "eq_preset": "default"})
+            with (
+                mock.patch.object(storage, "SIDETONE_FILE", side_f),
+                mock.patch.object(storage, "MIC_SETTINGS_FILE", mic_f),
+            ):
+                self.assertEqual(storage.load_sidetone(), {"enabled": True, "level": 10})
+                self.assertEqual(storage.load_mic_settings()["gate_threshold"], 50)
+            runtime.generate_default_channel_test_wav(wav_f)
+            with wave.open(wav_f, "rb") as wf:
+                self.assertEqual(wf.getnchannels(), 8)
+                self.assertEqual(wf.getsampwidth(), 2)
+                self.assertEqual(wf.getframerate(), 48000)
+                self.assertGreater(wf.getnframes(), 100000)
+
     def test_ensure_runtime_environment_updates_stale_unit_and_spatial_conf(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake_home = os.path.join(tmp, "home")

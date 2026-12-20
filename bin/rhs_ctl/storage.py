@@ -427,11 +427,18 @@ def save_sound_normalization(state):
     _save_json_dict(SOUND_NORM_FILE, state)
 
 
+def _safe_clamped_int(val, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(round(float(val)))))
+    except (ValueError, TypeError):
+        return default
+
+
 def load_sidetone():
     d = _load_json_dict(SIDETONE_FILE, DEFAULT_SIDETONE)
     return {
         "enabled": bool(d.get("enabled", False)),
-        "level": max(0, min(15, int(d.get("level", 10)))),
+        "level": _safe_clamped_int(d.get("level", 10), 10, 0, 15),
     }
 
 
@@ -466,7 +473,7 @@ def load_mic_settings():
     raw_preset = str(d.get("eq_preset", DEFAULT_MIC_SETTINGS["eq_preset"])).strip()
     return {
         "gate_enabled": bool(d.get("gate_enabled", False)),
-        "gate_threshold": max(0, min(100, int(d.get("gate_threshold", 50)))),
+        "gate_threshold": _safe_clamped_int(d.get("gate_threshold", 50), 50, 0, 100),
         "clarity_enabled": bool(d.get("clarity_enabled", False)),
         "norm_enabled": bool(d.get("norm_enabled", False)),
         "eq_preset": get_canonical_mic_preset(raw_preset),

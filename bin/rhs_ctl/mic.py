@@ -173,7 +173,11 @@ def cmd_sidetone(fd, on_str, vol_str=None):
 
 
 def cmd_sidetone_vol(fd, vol_str):
-    vol = max(0, min(15, int(vol_str)))
+    try:
+        vol = max(0, min(15, int(str(vol_str).strip())))
+    except (ValueError, TypeError):
+        print(f"Error: Invalid sidetone volume '{vol_str}' (expected integer 0-15)")
+        raise SystemExit(1)
     state = load_sidetone()
     state["level"] = vol
     save_sidetone(state)

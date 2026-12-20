@@ -239,6 +239,46 @@ def ensure_easyeffects_running():
         return False
 
 
+_EE_FILTER_TYPE_MAP = {
+    0: "Off",
+    1: "Bell",
+    2: "Low-shelf",
+    3: "High-shelf",
+    4: "Low-pass",
+    5: "High-pass",
+    6: "Notch",
+}
+
+
+def _decode_ee_filter_type(t_code, freq):
+    if t_code == -1:
+        return "Low-shelf" if freq < 1000 else "High-shelf"
+    return _EE_FILTER_TYPE_MAP.get(t_code, "Bell")
+
+
+def _recv_line(sock, limit=4096):
+    chunks = bytearray()
+    while len(chunks) < limit:
+        part = sock.recv(1024)
+        if not part:
+            break
+        chunks.extend(part)
+        if b"\n" in part:
+            break
+    return bytes(chunks).decode("utf-8", errors="ignore").splitlines()[0].strip() if chunks else ""
+
+
+def _upsert_ini_key(text, section, key, value):
+    sec_hdr = f"[{section}]"
+    key_rx = re.compile(rf"^{re.escape(key)}=.*$", re.M)
+    if key_rx.search(text):
+        return key_rx.sub(f"{key}={value}", text)
+    if sec_hdr in text:
+        return text.replace(sec_hdr, f"{sec_hdr}\n{key}={value}", 1)
+    suffix = "\n" if (not text or text.endswith("\n")) else "\n\n"
+    return f"{text}{suffix}{sec_hdr}\n{key}={value}\n"
+
+
 def ee_load_preset(section_name, preset_name):
     """Load an EasyEffects preset via UNIX socket first, falling back to CLI."""
     sock_path = get_ee_socket_path()
@@ -248,8 +288,10 @@ def ee_load_preset(section_name, preset_name):
                 s.settimeout(0.5)
                 s.connect(sock_path)
                 s.sendall(f"load_preset:{section_name}:{preset_name}\n".encode("utf-8"))
-                return True
-        except Exception:
+                resp = _recv_line(s).lower()
+                if "error" not in resp and "fail" not in resp and "unknown" not in resp:
+                    return True
+        except OSError:
             pass
     try:
         res = run_ee_cmd(["-l", preset_name], timeout=3)
@@ -370,14 +412,15 @@ def parse_ee_equalizerrc(sec_prefix):
             m = re.match(r"^(\d+)([A-Za-z]+)$", k[4:]) if k.startswith("band") else None
             if m:
                 bands_dict.setdefault(int(m.group(1)), {})[m.group(2).lower()] = v
-        type_map = {-1: "Low-shelf", 0: "Bell", 1: "High-shelf", 2: "Low-pass", 3: "High-pass", 4: "Notch"}
         param_bands = []
         for idx in sorted(bands_dict):
             if num_bands > 0 and idx >= num_bands:
                 continue
             b = bands_dict[idx]
-            freq, t_code = float(b.get("frequency", 1000.0)), int(b.get("type", 0))
-            t_str = ("Low-shelf" if freq < 1000 else "High-shelf") if t_code == -1 else type_map.get(t_code, "Bell")
+            freq, t_code = float(b.get("frequency", 1000.0)), int(b.get("type", 1))
+            if t_code == 0:
+                continue
+            t_str = _decode_ee_filter_type(t_code, freq)
             param_bands.append({
                 "frequency": round(freq, 1), "gain": round(float(b.get("gain", 0.0)), 1), "q": round(float(b.get("q", 1.41)), 2),
                 "type": t_str, "mode": "RLC (BT)", "slope": "x1",
@@ -413,15 +456,17 @@ def parse_ee_preset_json(json_path, section_name="output"):
         return None
 
 
-def _read_ipc_band(query_fn, idx, type_map):
+def _read_ipc_band(query_fn, idx):
     g_str, f_str, q_str = query_fn(f"left:band{idx}Gain"), query_fn(f"left:band{idx}Frequency"), query_fn(f"left:band{idx}Q")
     t_str, mute_str, solo_str = query_fn(f"left:band{idx}Type"), query_fn(f"left:band{idx}Mute"), query_fn(f"left:band{idx}Solo")
     freq = float(f_str) if f_str else 1000.0
     try:
         t_code = int(t_str)
-    except Exception:
+    except (ValueError, TypeError):
         t_code = 1
-    t_name = ("Low-shelf" if freq < 1000 else "High-shelf") if t_code == -1 else type_map.get(t_code, "Bell")
+    if t_code == 0:
+        return None
+    t_name = _decode_ee_filter_type(t_code, freq)
     return {
         "frequency": round(freq, 1), "gain": round(float(g_str) if g_str else 0.0, 1),
         "q": round(float(q_str) if q_str else 1.41, 2), "type": t_name, "mode": "RLC (BT)", "slope": "x1",
@@ -435,28 +480,24 @@ def parse_ee_via_ipc(section_name="output"):
     sock_path = get_ee_socket_path()
     if not sock_path or not os.path.exists(sock_path):
         return None
-    type_map = {-1: "Low-shelf", 0: "Bell", 1: "Bell", 2: "Low-shelf", 3: "High-shelf", 4: "Low-pass", 5: "High-pass", 6: "Notch"}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(1.0)
             s.connect(sock_path)
             def query(prop):
                 s.sendall(f"get_property:{section_name}:equalizer:0:{prop}\n".encode("utf-8"))
-                return s.recv(1024).decode("utf-8", errors="ignore").strip()
+                return _recv_line(s)
             nb_str = query("numBands")
             num_bands = int(nb_str) if nb_str and nb_str.isdigit() else 0
             if num_bands <= 0:
                 return None
             try:
                 preamp = float(query("inputGain"))
-            except Exception:
+            except (ValueError, TypeError):
                 preamp = 0.0
-            return {
-                "preamp": round(preamp, 1),
-                "param_bands": [_read_ipc_band(query, i, type_map) for i in range(num_bands)],
-                "source": "EasyEffects Live IPC Socket",
-            }
-    except Exception:
+            bands = [b for i in range(num_bands) if (b := _read_ipc_band(query, i)) is not None]
+            return {"preamp": round(preamp, 1), "param_bands": bands, "source": "EasyEffects Live IPC Socket"}
+    except (OSError, ValueError):
         return None
 
 
@@ -512,11 +553,12 @@ def _restart_ee_with_binding(ee_cfg, txt, hw_sink, hw_src, running, need_restart
             if not is_easyeffects_process_running():
                 break
             time.sleep(0.1)
-    if txt:
+    if txt is not None:
         try:
-            new_txt = re.sub(r"^useDefaultOutputDevice=.*$", "useDefaultOutputDevice=false", re.sub(r"^outputDevice=.*$", f"outputDevice={hw_sink}", txt, flags=re.M), flags=re.M)
+            new_txt = _upsert_ini_key(txt, "StreamOutputs", "outputDevice", hw_sink)
+            new_txt = _upsert_ini_key(new_txt, "StreamOutputs", "useDefaultOutputDevice", "false")
             if hw_src:
-                new_txt = re.sub(r"^inputDevice=.*$", f"inputDevice={hw_src}", new_txt, flags=re.M)
+                new_txt = _upsert_ini_key(new_txt, "StreamInputs", "inputDevice", hw_src)
             if new_txt != txt:
                 atomic_write_text(ee_cfg, new_txt)
         except Exception:

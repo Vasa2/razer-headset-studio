@@ -10,7 +10,7 @@ from unittest import mock
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN_ROOT, "bin"))
 
-from rhs_ctl import constants, eq, mic  # noqa: E402
+from rhs_ctl import constants, eq, hid, mic  # noqa: E402
 
 
 class EqParserAndMathTests(unittest.TestCase):
@@ -101,6 +101,42 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertTrue(all(isinstance(b, float) and math.isfinite(b) for b in parsed["bands"]))
         self.assertEqual(parsed["bands"][2], 2.5)
         self.assertEqual(parsed["bands"][5], -2.0)
+
+    def test_sw_eq_custom_preserves_preamp_and_clears_stale_parametric(self):
+        saved = {}
+        with (
+            mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Main"}),
+            mock.patch.object(eq, "load_user_software_profiles", return_value={"Main": {"preamp": -4.2, "bands": [0.0] * 10, "parametric_bands": [{"frequency": 100, "gain": 5.0, "type": "Bell"}]}}),
+            mock.patch.object(eq, "save_user_software_profiles", side_effect=lambda d: saved.update(d)),
+            mock.patch.object(eq, "update_dms_preset_list") as upd_dms,
+            mock.patch.object(eq, "apply_output_dsp") as apply_dsp,
+        ):
+            eq.cmd_software_eq_custom(["1", "2", "0", "0", "0", "0", "0", "0", "-1", "-2"])
+        self.assertEqual(saved["Main"]["preamp"], -4.2)
+        self.assertEqual(saved["Main"]["bands"][0], 1.0)
+        self.assertNotIn("parametric_bands", saved["Main"])
+        upd_dms.assert_called_once()
+        apply_dsp.assert_called_once()
+
+    def test_eq_save_syncs_dms_preset_list_and_invalid_inputs_exit_cleanly(self):
+        with (
+            mock.patch.object(eq, "load_user_profiles", return_value={}),
+            mock.patch.object(eq, "save_user_profiles"),
+            mock.patch.object(eq, "update_dms_preset_list") as upd_dms,
+            mock.patch.object(eq, "set_active_preset_name"),
+        ):
+            eq.cmd_eq_save(None, "Rock", ["2"] * 10)
+        upd_dms.assert_called_once()
+
+        for fn in (
+            lambda: hid.cmd_sleep(None, "abc"),
+            lambda: mic.cmd_sidetone_vol(None, "xyz"),
+            lambda: eq._parse_band_numbers(["1", "nan"] + ["0"] * 8, -9.0, 6.0, True),
+            lambda: eq._parse_band_numbers(["1", "oops"] + ["0"] * 8, -9.0, 6.0, False),
+        ):
+            with self.assertRaises(SystemExit) as ctx:
+                fn()
+            self.assertEqual(ctx.exception.code, 1)
 
 
 if __name__ == "__main__":

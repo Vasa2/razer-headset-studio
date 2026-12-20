@@ -240,6 +240,7 @@ PluginSettings {
     property string sysUdevCommand: ""
     property bool sysUdevOk: true
     property string sysEasyEffectsBackend: "native"
+    property int sysEasyEffectsMajorVersion: 8
     property bool sysSystemdUser: true
 
     function copyCommand(cmdText) {
@@ -312,6 +313,7 @@ PluginSettings {
                         root.sysUdevCommand = sc.udev_command || "";
                         root.sysUdevOk = sc.udev_ok !== false;
                         root.sysEasyEffectsBackend = sc.ee_backend || "native";
+                        root.sysEasyEffectsMajorVersion = sc.ee_major_version ? parseInt(sc.ee_major_version) : 8;
                         root.sysSystemdUser = sc.systemd_user !== false;
                     }
                 } catch (_) {}
@@ -819,7 +821,9 @@ PluginSettings {
         id: eeOutputPresetWatcher
         path: root.sysEasyEffectsBackend === "flatpak"
               ? (root.homeDir + "/.var/app/com.github.wwmm.easyeffects/data/easyeffects/output/BlackSharkOutput.json")
-              : (root.homeDir + "/.local/share/easyeffects/output/BlackSharkOutput.json")
+              : (root.sysEasyEffectsMajorVersion === 7
+                 ? (root.homeDir + "/.config/easyeffects/output/BlackSharkOutput.json")
+                 : (root.homeDir + "/.local/share/easyeffects/output/BlackSharkOutput.json"))
         debounceMs: 500
         onFileChanged: {
             if (root.currentEqMode === "software") softwareProfilesWatcher.reload();
@@ -1009,11 +1013,11 @@ PluginSettings {
     }
 
     function _filterTypeMeta(type) {
-        if (type === "Low-shelf") return { icon: "tune", label: "⎍ Low-shelf", color: Theme.warning };
-        if (type === "High-shelf") return { icon: "tune", label: "⎎ High-shelf", color: Theme.info };
-        if (type === "Low-pass") return { icon: "filter_list", label: "⍀ Low-pass", color: Theme.tertiary };
-        if (type === "High-pass") return { icon: "filter_list", label: "⌿ High-pass", color: Theme.secondary };
-        if (type === "Notch") return { icon: "vertical_align_center", label: "⍚ Notch", color: Theme.error };
+        if (type === "Low-shelf") return { icon: "tune", label: "Low-shelf", color: Theme.warning };
+        if (type === "High-shelf") return { icon: "tune", label: "High-shelf", color: Theme.info };
+        if (type === "Low-pass") return { icon: "filter_list", label: "Low-pass", color: Theme.tertiary };
+        if (type === "High-pass") return { icon: "filter_list", label: "High-pass", color: Theme.secondary };
+        if (type === "Notch") return { icon: "vertical_align_center", label: "Notch", color: Theme.error };
         return { icon: "graphic_eq", label: "Bell", color: Theme.primary };
     }
     function getFilterTypeIcon(type) { return _filterTypeMeta(type).icon; }

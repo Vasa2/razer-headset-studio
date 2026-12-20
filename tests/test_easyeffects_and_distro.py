@@ -45,9 +45,39 @@ class EasyEffectsAndDistroTests(unittest.TestCase):
 
     def test_volume_sync_subscribe_filter_ignores_source_outputs(self):
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on sink #42"), (True, False))
+        self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on sink-input #12"), (False, False))
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source #17"), (False, True))
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'new' on source-output #9"), (False, False))
         self.assertEqual(volume_sync.should_handle_subscribe_event("Event 'change' on client #3"), (False, False))
+
+    def test_ee_filter_type_mapping_and_ini_upsert(self):
+        self.assertEqual(easyeffects._decode_ee_filter_type(-1, 105.0), "Low-shelf")
+        self.assertEqual(easyeffects._decode_ee_filter_type(-1, 10000.0), "High-shelf")
+        self.assertEqual(easyeffects._decode_ee_filter_type(0, 1000.0), "Off")
+        self.assertEqual(easyeffects._decode_ee_filter_type(1, 1000.0), "Bell")
+
+        txt = "[StreamOutputs]\nprocessAllOutputs=false\n"
+        updated = easyeffects._upsert_ini_key(txt, "StreamOutputs", "outputDevice", "alsa_output.razer")
+        self.assertIn("outputDevice=alsa_output.razer", updated)
+        updated2 = easyeffects._upsert_ini_key(updated, "StreamInputs", "inputDevice", "alsa_input.razer")
+        self.assertIn("[StreamInputs]\ninputDevice=alsa_input.razer", updated2)
+
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+            tf.write(
+                "[soe][Equalizer#0]\nnumBands=3\ninputGain=-2.5\n"
+                "[soe][Equalizer#0#left]\n"
+                "band0Frequency=105\nband0Gain=4.0\nband0Q=0.7\nband0Type=-1\n"
+                "band1Frequency=1000\nband1Gain=-1.5\nband1Q=1.4\nband1Type=1\n"
+                "band2Frequency=4000\nband2Gain=0\nband2Q=1.4\nband2Type=0\n"
+            )
+            eq_rc = tf.name
+        try:
+            with mock.patch.object(easyeffects, "get_ee_env", return_value={"eq_rc": eq_rc}):
+                parsed = easyeffects.parse_ee_equalizerrc("soe")
+            self.assertEqual(parsed["preamp"], -2.5)
+            self.assertEqual([b["type"] for b in parsed["param_bands"]], ["Low-shelf", "Bell"])
+        finally:
+            os.unlink(eq_rc)
 
     def test_spatial_profile_rejects_path_traversal(self):
         with self.assertRaises(SystemExit) as ctx:

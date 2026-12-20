@@ -297,7 +297,7 @@ def _build_sw_equalizer_block(eq_mode_info, vc, vc_gains):
             for f_hz, g_db in ((1000.0, vc_gains[5]), (2000.0, vc_gains[6]), (4000.0, vc_gains[7])):
                 if g_db != 0.0:
                     left_ch[f"band{len(left_ch)}"] = make_eq_band(f_hz, g_db, q=1.6)
-        return {"bypass": False, "input-gain": preamp_val, "output-gain": 0.0, "mode": "IIR", "num-bands": len(left_ch), "left": left_ch, "right": dict(left_ch)}
+        return {"bypass": False, "input-gain": preamp_val, "output-gain": 0.0, "mode": "IIR", "num-bands": len(left_ch), "left": left_ch, "right": {k: dict(v) for k, v in left_ch.items()}}
     eff = [round(get_software_profile_bands(prof_entry)[i] + vc_gains[i], 1) for i in range(10)]
     return {"bypass": False, "input-gain": preamp_val, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eff), "right": make_eq_channel_bands(eff)}
 
@@ -395,21 +395,37 @@ def cmd_software_eq_preset(name):
     print(f"OK: Activated Software EQ preset '{match}': {profiles[match]} dB")
 
 
+def _parse_band_numbers(raw, lo, hi, as_int=False):
+    try:
+        vals = [float(v) for v in raw]
+    except (ValueError, TypeError) as exc:
+        print(f"Error: Invalid band value: {exc}", file=sys.stderr)
+        sys.exit(1)
+    if not all(math.isfinite(v) for v in vals):
+        print("Error: Band values must be finite numbers.", file=sys.stderr)
+        sys.exit(1)
+    clamped = [max(lo, min(hi, v)) for v in vals]
+    return [int(round(v)) for v in clamped] if as_int else [round(v, 1) for v in clamped]
+
+
 def cmd_software_eq_custom(bands_args):
     raw = split_bands_args(bands_args)
     if len(raw) != 10:
-        print("Error: Expected 10 band values.")
+        print("Error: Expected 10 band values.", file=sys.stderr)
         sys.exit(1)
 
-    bands = [round(max(-15.0, min(15.0, float(v))), 1) for v in raw]
+    bands = _parse_band_numbers(raw, -15.0, 15.0, as_int=False)
     mode_info = load_eq_mode()
     cur_name = mode_info.get("software_preset", "Custom")
     user_p = load_user_software_profiles()
-    user_p[cur_name] = bands
+    existing = user_p.get(cur_name, DEFAULT_SW_PROFILES.get(cur_name))
+    preamp = round(get_software_profile_preamp(existing), 1) if isinstance(existing, dict) else 0.0
+    user_p[cur_name] = {"preamp": preamp, "bands": bands} if preamp != 0.0 else bands
     save_user_software_profiles(user_p)
+    update_dms_preset_list("softwarePresetConfig", [{"name": cur_name, "bands": bands, "preamp": preamp}], is_factory_software_preset, include_preamp=True)
     if mode_info.get("mode") == "software":
         apply_output_dsp()
-    print(f"OK: Software EQ custom bands applied to '{cur_name}': {bands} dB", file=sys.stderr)
+    print(f"OK: Software EQ custom bands applied to '{cur_name}': {bands} dB (preamp {preamp} dB)", file=sys.stderr)
 
 
 def _commit_software_profile(clean_name, user_p, stored_value, dms_entry, log_msg):
@@ -434,7 +450,7 @@ def _parse_sw_save_json(combined):
         g_bands = calc_10_bands_from_param(p_bands, TARGET_FREQS, -15.0, 15.0)
     if not isinstance(g_bands, list) or len(g_bands) != 10:
         g_bands = [0.0] * 10
-    return {"preamp": round(float(payload.get("preamp", 0.0)), 1), "bands": [round(max(-15.0, min(15.0, float(v))), 1) for v in g_bands], "parametric_bands": p_bands}
+    return {"preamp": round(float(payload.get("preamp", 0.0)), 1), "bands": _parse_band_numbers(g_bands, -15.0, 15.0, as_int=False), "parametric_bands": p_bands}
 
 
 def cmd_software_eq_save(name, bands_args):
@@ -456,7 +472,7 @@ def cmd_software_eq_save(name, bands_args):
     if len(raw) != 10:
         print("Error: Expected 10 band values or JSON payload.", file=sys.stderr)
         sys.exit(1)
-    bands = [round(max(-15.0, min(15.0, float(v))), 1) for v in raw]
+    bands = _parse_band_numbers(raw, -15.0, 15.0, as_int=False)
     _commit_software_profile(clean_name, user_p, bands, {"name": clean_name, "bands": bands, "preamp": 0.0}, f"OK: Saved Software EQ profile '{clean_name}': {bands} dB")
 
 
@@ -633,10 +649,10 @@ def cmd_eq_custom(fd, bands_args):
         return
     raw = split_bands_args(bands_args)
     if len(raw) != 10:
-        print("Error: Expected 10 band values (in dB, -9 to +6).")
+        print("Error: Expected 10 band values (in dB, -9 to +6).", file=sys.stderr)
         sys.exit(1)
 
-    bands = [max(-9, min(6, int(round(float(v))))) for v in raw]
+    bands = _parse_band_numbers(raw, -9.0, 6.0, as_int=True)
     mode_info = load_eq_mode()
     if mode_info.get("mode") != "hardware":
         mode_info["mode"] = "hardware"
@@ -653,17 +669,19 @@ def cmd_eq_save(fd, name, bands_args):
         print("Error: Expected 10 band values.", file=sys.stderr)
         sys.exit(1)
 
-    bands = [max(-9, min(6, int(round(float(v))))) for v in raw]
+    bands = _parse_band_numbers(raw, -9.0, 6.0, as_int=True)
     name_clean = name.strip()
     user_p = load_user_profiles()
     match_key = next((k for k in user_p if k.lower().strip() == name_clean.lower()), None)
-    user_p[match_key or name_clean] = bands
+    canonical_name = match_key or name_clean
+    user_p[canonical_name] = bands
 
     save_user_profiles(user_p)
-    set_active_preset_name(name_clean)
+    update_dms_preset_list("presetConfig", [{"name": canonical_name, "bands": bands}], is_factory_preset, include_preamp=False)
+    set_active_preset_name(canonical_name)
     if fd:
         cmd_eq_custom(fd, bands)
-    print(f"OK: Saved EQ profile '{name_clean}': {bands} dB", file=sys.stderr)
+    print(f"OK: Saved EQ profile '{canonical_name}': {bands} dB", file=sys.stderr)
 
 
 def cmd_eq_delete(name):

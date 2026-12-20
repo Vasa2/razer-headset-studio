@@ -121,7 +121,11 @@ def raw_write_hardware_bands(fd, bands):
 
 
 def cmd_sleep(fd, mins):
-    val = max(0, min(255, int(mins)))
+    try:
+        val = max(0, min(255, int(str(mins).strip())))
+    except (ValueError, TypeError):
+        print(f"Error: Invalid sleep timeout '{mins}' (expected integer 0-255)")
+        raise SystemExit(1)
     send_command(fd, 0xAC, [val])
     print(f"OK: Sleep timer set to {val} minutes")
 
