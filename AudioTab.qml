@@ -415,7 +415,7 @@ Column {
         toggleCmd: "bass-boost"
         hasSlider: true
         sliderSettingKey: "bassBoostLevel"
-        defaultLevel: 5
+        defaultLevel: 4
         sliderMin: 1
         sliderMax: 15
         sliderUnit: root.tr(" дБ")

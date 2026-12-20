@@ -311,9 +311,9 @@ def _build_output_preset_data():
     plugins_order, preset_data = [], {"blocklist": []}
     vc_gains = [0.0] * 10
     if vc.get("enabled", False):
-        # Cap speech presence boost to +0.3..+4.5 dB to avoid piercing midrange fatigue
-        vc_peak = max(0.3, min(4.5, float(vc.get("level", 4)) * 0.3))
-        vc_gains[5], vc_gains[6], vc_gains[7] = round(vc_peak * 0.4, 1), round(vc_peak, 1), round(vc_peak * 0.5, 1)
+        # Apply requested 1:1 dB boost at 2 kHz (smooth Q=1.0, preamp compensated)
+        vc_peak = max(1.0, min(15.0, float(vc.get("level", 4))))
+        vc_gains[5], vc_gains[6], vc_gains[7] = round(vc_peak * 0.55, 1), round(vc_peak, 1), round(vc_peak * 0.50, 1)
     # Apply EQ + preamp headroom before harmonic bass generation and dynamics
     if eq_mode == "software":
         preset_data["equalizer"] = _build_sw_equalizer_block(eq_mode_info, vc, vc_gains)
@@ -322,11 +322,11 @@ def _build_output_preset_data():
         preset_data["equalizer"] = {"bypass": False, "input-gain": round(-vc_gains[6] * 0.5, 1), "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(vc_gains), "right": make_eq_channel_bands(vc_gains)}
         plugins_order.append("equalizer")
     if bb.get("enabled", False):
-        bb_lvl = max(1.0, min(15.0, float(bb.get("level", 4))))
+        bb_lvl = round(max(1.0, min(15.0, float(bb.get("level", 4)))), 1)
         preset_data["bass_enhancer"] = {
-            "amount": round(bb_lvl * 0.6, 1), "blend": 1.5, "bypass": False,
+            "amount": bb_lvl, "blend": 1.5, "bypass": False,
             "floor": 28.0, "floor-active": True, "harmonics": 4.5,
-            "input-gain": 0.0, "output-gain": 0.0, "scope": 85.0, "listen": False,
+            "input-gain": 0.0, "output-gain": 0.0, "scope": 100.0, "listen": False,
         }
         plugins_order.append("bass_enhancer")
     if sn.get("enabled", False):
@@ -335,7 +335,7 @@ def _build_output_preset_data():
         preset_data["autogain"] = {
             "bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0,
             "reference": "Geometric Mean", "silence-threshold": -48.0,
-            "target": round(max(-22.0, min(-14.0, -22.5 + sn_lvl * 0.55)), 1), "window": 3.0,
+            "target": round(max(-22.0, min(-8.0, -23.0 + sn_lvl)), 1), "window": 3.0,
         }
         plugins_order.extend(["compressor", "autogain"])
     preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=5.0, release=50.0, oversampling="Half x4/24 bit", alr=True)
