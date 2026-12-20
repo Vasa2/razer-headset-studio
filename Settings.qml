@@ -1060,35 +1060,39 @@ PluginSettings {
 
     function isSoftwarePresetActive(presetId, presetLabel) { return _isPresetActiveKind(currentActiveSoftwarePreset, presetId, presetLabel, "sw"); }
 
+    function _evalParametricDbAtFreq(pBands, f) {
+        var tot = 0.0;
+        for (var k = 0; k < pBands.length; k++) {
+            var pb = pBands[k];
+            if (pb.mute) continue;
+            var f0 = Math.max(1.0, Number(pb.frequency || 1000.0)), g = Number(pb.gain || 0.0), q = Math.max(0.1, Number(pb.q || 1.41)), t = pb.type || "Bell";
+            if (g === 0.0 && t !== "Low-pass" && t !== "High-pass" && t !== "Notch") continue;
+            var r = f / f0;
+            if (t === "Bell") {
+                var a = Math.pow(10.0, g / 40.0), w = r - (1.0 / r);
+                tot += 10.0 * Math.log(Math.max(1e-12, (w * w + Math.pow(a / q, 2)) / (w * w + Math.pow(1.0 / (a * q), 2)))) / Math.LN10;
+            } else if (t === "Low-shelf") {
+                var aL = Math.pow(10.0, g / 40.0), mL = Math.pow(r * Math.sqrt(aL) / q, 2);
+                tot += 10.0 * Math.log(Math.max(1e-12, (aL * aL) * (Math.pow(aL - r * r, 2) + mL) / (Math.pow(1.0 - aL * r * r, 2) + mL))) / Math.LN10;
+            } else if (t === "High-shelf") {
+                var aH = Math.pow(10.0, g / 40.0), iR = 1.0 / r, mH = Math.pow(iR * Math.sqrt(aH) / q, 2);
+                tot += 10.0 * Math.log(Math.max(1e-12, (aH * aH) * (Math.pow(aH - iR * iR, 2) + mH) / (Math.pow(1.0 - aH * iR * iR, 2) + mH))) / Math.LN10;
+            } else if (t === "Low-pass") tot += -10.0 * Math.log(1.0 + Math.pow(r, 4)) / Math.LN10;
+            else if (t === "High-pass") tot += -10.0 * Math.log(1.0 + Math.pow(1.0 / r, 4)) / Math.LN10;
+            else if (t === "Notch") {
+                var wN = r - (1.0 / r), n2 = wN * wN;
+                tot += 10.0 * Math.log(Math.max(1e-4, n2 / (n2 + Math.pow(1.0 / q, 2)))) / Math.LN10;
+            }
+        }
+        return tot;
+    }
+
     function recalc10BandsFromParametric() {
         var pBands = editingSoftwareParametricBands;
         if (!pBands || pBands.length === 0) return;
         var out = [];
         for (var i = 0; i < 10; i++) {
-            var f = _stdParamFreqs[i], tot = 0.0;
-            for (var k = 0; k < pBands.length; k++) {
-                var pb = pBands[k];
-                if (pb.mute) continue;
-                var f0 = Math.max(1.0, Number(pb.frequency || 1000.0)), g = Number(pb.gain || 0.0), q = Math.max(0.1, Number(pb.q || 1.41)), t = pb.type || "Bell";
-                if (g === 0.0 && t !== "Low-pass" && t !== "High-pass" && t !== "Notch") continue;
-                var r = f / f0;
-                if (t === "Bell") {
-                    var a = Math.pow(10.0, g / 40.0), w = r - (1.0 / r);
-                    tot += 10.0 * Math.log(Math.max(1e-12, (w * w + Math.pow(a / q, 2)) / (w * w + Math.pow(1.0 / (a * q), 2)))) / Math.LN10;
-                } else if (t === "Low-shelf") {
-                    var aL = Math.pow(10.0, g / 40.0), mL = Math.pow(r * Math.sqrt(aL) / q, 2);
-                    tot += 10.0 * Math.log(Math.max(1e-12, (aL * aL) * (Math.pow(aL - r * r, 2) + mL) / (Math.pow(1.0 - aL * r * r, 2) + mL))) / Math.LN10;
-                } else if (t === "High-shelf") {
-                    var aH = Math.pow(10.0, g / 40.0), iR = 1.0 / r, mH = Math.pow(iR * Math.sqrt(aH) / q, 2);
-                    tot += 10.0 * Math.log(Math.max(1e-12, (aH * aH) * (Math.pow(aH - iR * iR, 2) + mH) / (Math.pow(1.0 - aH * iR * iR, 2) + mH))) / Math.LN10;
-                } else if (t === "Low-pass") tot += -10.0 * Math.log(1.0 + Math.pow(r, 4)) / Math.LN10;
-                else if (t === "High-pass") tot += -10.0 * Math.log(1.0 + Math.pow(1.0 / r, 4)) / Math.LN10;
-                else if (t === "Notch") {
-                    var wN = r - (1.0 / r), n2 = wN * wN;
-                    tot += 10.0 * Math.log(Math.max(1e-4, n2 / (n2 + Math.pow(1.0 / q, 2)))) / Math.LN10;
-                }
-            }
-            out.push(Math.round(Math.max(-15.0, Math.min(15.0, tot)) * 10) / 10.0);
+            out.push(Math.round(Math.max(-15.0, Math.min(15.0, _evalParametricDbAtFreq(pBands, _stdParamFreqs[i]))) * 10) / 10.0);
         }
         editingSoftwareBands = out;
     }
@@ -1099,10 +1103,19 @@ PluginSettings {
 
     function autoComputePreamp() {
         var maxG = 0.0;
-        var lists = [editingSoftwareParametricBands || [], editingSoftwareBands || []];
-        for (var i = 0; i < lists[0].length; i++) if (!lists[0][i].mute && Number(lists[0][i].gain) > maxG) maxG = Number(lists[0][i].gain);
-        for (var j = 0; j < lists[1].length; j++) if (Number(lists[1][j]) > maxG) maxG = Number(lists[1][j]);
-        editingSoftwarePreamp = maxG > 0.0 ? Math.round(-maxG * 10) / 10.0 : 0.0;
+        var pBands = editingSoftwareParametricBands || [];
+        if (pBands.length > 0) {
+            for (var s = 0; s <= 160; s++) {
+                var freq = 20.0 * Math.pow(1000.0, s / 160.0);
+                var db = _evalParametricDbAtFreq(pBands, freq);
+                if (db > maxG) maxG = db;
+            }
+        } else {
+            var gBands = editingSoftwareBands || [];
+            for (var j = 0; j < gBands.length; j++) if (Number(gBands[j]) > maxG) maxG = Number(gBands[j]);
+        }
+        // Leave 0.5 dB safety headroom above summed biquad peak
+        editingSoftwarePreamp = maxG > 0.0 ? Math.max(-24.0, -Math.ceil((maxG + 0.5) * 10.0) / 10.0) : 0.0;
         ToastService.showInfo("Pre-Amp", root.tr("Pre-Amp установлен: {val} dB", { val: (editingSoftwarePreamp > 0 ? "+" : "") + editingSoftwarePreamp.toFixed(1) }), "", "speed");
     }
 

@@ -138,6 +138,40 @@ class EqParserAndMathTests(unittest.TestCase):
                 fn()
             self.assertEqual(ctx.exception.code, 1)
 
+    def test_output_and_mic_dsp_chain_order_and_safe_defaults(self):
+        with (
+            mock.patch.object(eq, "load_bass_boost", return_value={"enabled": True, "level": 8}),
+            mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": True, "level": 15}),
+            mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": True, "level": 15}),
+            mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Flat (0 dB)"}),
+            mock.patch.object(eq, "load_software_profiles", return_value={"Flat (0 dB)": [0.0] * 10}),
+            mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
+        ):
+            out = eq._build_output_preset_data()
+
+        self.assertEqual(out["plugins_order"], ["equalizer", "bass_enhancer", "compressor", "autogain", "limiter"])
+        self.assertLessEqual(out["equalizer"]["left"]["band6"]["gain"], 4.5)
+        self.assertLess(out["equalizer"]["input-gain"], 0.0)
+        self.assertEqual(out["bass_enhancer"]["floor"], 28.0)
+        self.assertLessEqual(out["bass_enhancer"]["amount"], 9.0)
+        self.assertLessEqual(out["autogain"]["target"], -14.0)
+        self.assertEqual(out["autogain"]["silence-threshold"], -48.0)
+        self.assertEqual(out["compressor"]["mode"], "Downward")
+        self.assertTrue(out["limiter"]["alr"])
+        self.assertEqual(out["limiter"]["threshold"], -1.0)
+        self.assertEqual(out["limiter"]["oversampling"], "Half x4/24 bit")
+
+        with (
+            mock.patch.object(mic, "load_mic_settings", return_value={"clarity_enabled": True, "gate_enabled": True, "gate_threshold": 40, "norm_enabled": True, "eq_preset": "default"}),
+            mock.patch.object(mic, "load_mic_profiles", return_value=constants.DEFAULT_MIC_PROFILES),
+        ):
+            inp = mic._build_mic_preset_data(mic.load_mic_settings())
+        self.assertEqual(inp["plugins_order"], ["rnnoise", "gate", "equalizer", "autogain", "limiter"])
+        self.assertEqual(inp["rnnoise"]["release"], 50.0)
+        self.assertEqual(inp["gate"]["reduction"], -16.0)
+        self.assertEqual(inp["autogain"]["silence-threshold"], -45.0)
+        self.assertTrue(inp["limiter"]["alr"])
+
 
 if __name__ == "__main__":
     unittest.main()

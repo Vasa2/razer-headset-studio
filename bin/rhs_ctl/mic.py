@@ -95,14 +95,14 @@ def parse_mic_eq_content(text):
 def _build_mic_preset_data(st):
     plugins_order, preset_data = [], {"blocklist": []}
     if st["clarity_enabled"]:
-        preset_data["rnnoise"] = {"bypass": False, "enable-vad": False, "input-gain": 0.0, "model-name": "", "output-gain": 0.0, "release": 20.0, "vad-thres": 50.0}
+        preset_data["rnnoise"] = {"bypass": False, "enable-vad": False, "input-gain": 0.0, "model-name": "", "output-gain": 0.0, "release": 50.0, "vad-thres": 50.0}
         plugins_order.append("rnnoise")
     if st["gate_enabled"]:
         thresh_db = round(-60.0 + (float(st["gate_threshold"]) / 100.0) * 45.0, 1)
         preset_data["gate"] = {
             "attack": 5.0, "bypass": False, "curve-threshold": thresh_db, "curve-zone": -6.0,
             "hysteresis": True, "hysteresis-threshold": -3.0, "hysteresis-zone": -1.0,
-            "input-gain": 0.0, "output-gain": 0.0, "reduction": -24.0, "release": 200.0,
+            "input-gain": 0.0, "output-gain": 0.0, "reduction": -16.0, "release": 200.0,
         }
         plugins_order.append("gate")
     all_profiles = load_mic_profiles()
@@ -114,8 +114,8 @@ def _build_mic_preset_data(st):
     preset_data["equalizer"] = {"bypass": False, "input-gain": 0.0, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eq_gains), "right": make_eq_channel_bands(eq_gains)}
     plugins_order.append("equalizer")
     if st["norm_enabled"]:
-        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -55.0, "target": -18.0, "window": 3.0}
-        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=20.0, oversampling="Half x2/24 bit")
+        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -45.0, "target": -18.0, "window": 3.0}
+        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=50.0, oversampling="Half x4/24 bit", alr=True)
         plugins_order.extend(["autogain", "limiter"])
     preset_data["plugins_order"] = plugins_order
     return preset_data

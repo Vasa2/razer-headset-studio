@@ -27,6 +27,7 @@ from .easyeffects import (
     extract_left_parametric_bands,
     get_ee_env,
     get_freshest_ee_eq,
+    make_compressor_preset,
     make_eq_band,
     make_eq_channel_bands,
     make_limiter_preset,
@@ -284,6 +285,7 @@ def _build_sw_equalizer_block(eq_mode_info, vc, vc_gains):
     sw_name = eq_mode_info.get("software_preset", "AutoEQ (Harman Studio)")
     prof_entry = sw_profiles.get(sw_name, DEFAULT_SW_PROFILES.get("AutoEQ (Harman Studio)", [0.0] * 10))
     preamp_val = round(get_software_profile_preamp(prof_entry), 1)
+    vc_comp = round(vc_gains[6] * 0.5, 1) if vc.get("enabled", False) else 0.0
     param_bands = get_software_profile_parametric(prof_entry)
     if param_bands:
         left_ch = {}
@@ -296,10 +298,10 @@ def _build_sw_equalizer_block(eq_mode_info, vc, vc_gains):
         if vc.get("enabled", False):
             for f_hz, g_db in ((1000.0, vc_gains[5]), (2000.0, vc_gains[6]), (4000.0, vc_gains[7])):
                 if g_db != 0.0:
-                    left_ch[f"band{len(left_ch)}"] = make_eq_band(f_hz, g_db, q=1.6)
-        return {"bypass": False, "input-gain": preamp_val, "output-gain": 0.0, "mode": "IIR", "num-bands": len(left_ch), "left": left_ch, "right": {k: dict(v) for k, v in left_ch.items()}}
+                    left_ch[f"band{len(left_ch)}"] = make_eq_band(f_hz, g_db, q=1.0)
+        return {"bypass": False, "input-gain": round(preamp_val - vc_comp, 1), "output-gain": 0.0, "mode": "IIR", "num-bands": len(left_ch), "left": left_ch, "right": {k: dict(v) for k, v in left_ch.items()}}
     eff = [round(get_software_profile_bands(prof_entry)[i] + vc_gains[i], 1) for i in range(10)]
-    return {"bypass": False, "input-gain": preamp_val, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eff), "right": make_eq_channel_bands(eff)}
+    return {"bypass": False, "input-gain": round(preamp_val - vc_comp, 1), "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eff), "right": make_eq_channel_bands(eff)}
 
 
 def _build_output_preset_data():
@@ -307,23 +309,36 @@ def _build_output_preset_data():
     caps, eq_mode_info = detect_blackshark_device().get("capabilities", {}), load_eq_mode()
     eq_mode = eq_mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"
     plugins_order, preset_data = [], {"blocklist": []}
-    if bb.get("enabled", False):
-        preset_data["bass_enhancer"] = {"amount": round(max(1.0, min(15.0, float(bb.get("level", 4)))), 1), "blend": 3.5, "bypass": False, "floor": 12.0, "floor-active": True, "harmonics": 6.5, "input-gain": 0.0, "output-gain": 0.0, "scope": 85.0, "listen": False}
-        plugins_order.append("bass_enhancer")
     vc_gains = [0.0] * 10
     if vc.get("enabled", False):
-        vc_lvl = max(1.0, min(15.0, float(vc.get("level", 4))))
-        vc_gains[5], vc_gains[6], vc_gains[7] = round(vc_lvl * 0.55, 1), round(vc_lvl, 1), round(vc_lvl * 0.50, 1)
+        # Cap speech presence boost to +0.3..+4.5 dB to avoid piercing midrange fatigue
+        vc_peak = max(0.3, min(4.5, float(vc.get("level", 4)) * 0.3))
+        vc_gains[5], vc_gains[6], vc_gains[7] = round(vc_peak * 0.4, 1), round(vc_peak, 1), round(vc_peak * 0.5, 1)
+    # Apply EQ + preamp headroom before harmonic bass generation and dynamics
     if eq_mode == "software":
         preset_data["equalizer"] = _build_sw_equalizer_block(eq_mode_info, vc, vc_gains)
         plugins_order.append("equalizer")
     elif vc.get("enabled", False):
-        preset_data["equalizer"] = {"bypass": False, "input-gain": 0.0, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(vc_gains), "right": make_eq_channel_bands(vc_gains)}
+        preset_data["equalizer"] = {"bypass": False, "input-gain": round(-vc_gains[6] * 0.5, 1), "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(vc_gains), "right": make_eq_channel_bands(vc_gains)}
         plugins_order.append("equalizer")
+    if bb.get("enabled", False):
+        bb_lvl = max(1.0, min(15.0, float(bb.get("level", 4))))
+        preset_data["bass_enhancer"] = {
+            "amount": round(bb_lvl * 0.6, 1), "blend": -1.5, "bypass": False,
+            "floor": 28.0, "floor-active": True, "harmonics": 4.5,
+            "input-gain": 0.0, "output-gain": 0.0, "scope": 85.0, "listen": False,
+        }
+        plugins_order.append("bass_enhancer")
     if sn.get("enabled", False):
-        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -60.0, "target": round(max(-22.0, min(-8.0, -23.0 + float(sn.get("level", 8)))), 1), "window": 3.0}
-        plugins_order.append("autogain")
-    preset_data["limiter"] = make_limiter_preset(threshold=-0.5, attack=5.0, release=10.0, oversampling="Half x2/24 bit")
+        sn_lvl = max(1.0, min(15.0, float(sn.get("level", 8))))
+        preset_data["compressor"] = make_compressor_preset(threshold=-20.0, ratio=2.4 + sn_lvl * 0.1, attack=8.0, release=150.0, knee=-6.0, makeup=0.0)
+        preset_data["autogain"] = {
+            "bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0,
+            "reference": "Geometric Mean", "silence-threshold": -48.0,
+            "target": round(max(-22.0, min(-14.0, -22.5 + sn_lvl * 0.55)), 1), "window": 3.0,
+        }
+        plugins_order.extend(["compressor", "autogain"])
+    preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=5.0, release=50.0, oversampling="Half x4/24 bit", alr=True)
     preset_data["plugins_order"] = plugins_order + ["limiter"]
     return preset_data
 

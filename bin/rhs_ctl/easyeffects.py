@@ -338,10 +338,10 @@ def make_eq_channel_bands(gains):
     return {f"band{i}": make_eq_band(f, gains[i], q=1.4) for i, f in enumerate(freqs)}
 
 
-def make_limiter_preset(threshold=-0.5, attack=5.0, release=10.0, oversampling="Half x2/24 bit"):
-    """Build an EasyEffects 8.x LSP Limiter block that catches peaks without boosting volume."""
+def make_limiter_preset(threshold=-1.0, attack=5.0, release=50.0, oversampling="Half x4/24 bit", alr=True):
+    """Build an EasyEffects 8.x LSP Limiter block tuned for clean transparent peak control."""
     return {
-        "alr": False,
+        "alr": bool(alr),
         "alr-attack": 5.0,
         "alr-knee": 0.0,
         "alr-release": 50.0,
@@ -358,6 +358,27 @@ def make_limiter_preset(threshold=-0.5, attack=5.0, release=10.0, oversampling="
         "sidechain-preamp": 0.0,
         "sidechain-type": "Internal",
         "stereo-link": 100.0,
+        "threshold": threshold,
+    }
+
+
+def make_compressor_preset(threshold=-20.0, ratio=2.8, attack=8.0, release=150.0, knee=-6.0, makeup=0.0):
+    """Build an EasyEffects 8.x LSP Compressor block for fast gaming transient leveling."""
+    return {
+        "attack": attack,
+        "bypass": False,
+        "input-gain": 0.0,
+        "knee": knee,
+        "makeup": makeup,
+        "mode": "Downward",
+        "output-gain": 0.0,
+        "ratio": round(ratio, 2),
+        "release": release,
+        "release-threshold": -100.0,
+        "sidechain-mode": "RMS",
+        "sidechain-preamp": 0.0,
+        "sidechain-type": "Feed-forward",
+        "stereo-split": False,
         "threshold": threshold,
     }
 
