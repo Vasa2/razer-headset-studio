@@ -324,7 +324,7 @@ def _build_output_preset_data():
     if bb.get("enabled", False):
         bb_lvl = max(1.0, min(15.0, float(bb.get("level", 4))))
         preset_data["bass_enhancer"] = {
-            "amount": round(bb_lvl * 0.6, 1), "blend": -1.5, "bypass": False,
+            "amount": round(bb_lvl * 0.6, 1), "blend": 1.5, "bypass": False,
             "floor": 28.0, "floor-active": True, "harmonics": 4.5,
             "input-gain": 0.0, "output-gain": 0.0, "scope": 85.0, "listen": False,
         }

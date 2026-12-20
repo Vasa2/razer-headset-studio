@@ -153,6 +153,7 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertLessEqual(out["equalizer"]["left"]["band6"]["gain"], 4.5)
         self.assertLess(out["equalizer"]["input-gain"], 0.0)
         self.assertEqual(out["bass_enhancer"]["floor"], 28.0)
+        self.assertGreater(out["bass_enhancer"]["blend"], 0.0)
         self.assertLessEqual(out["bass_enhancer"]["amount"], 9.0)
         self.assertLessEqual(out["autogain"]["target"], -14.0)
         self.assertEqual(out["autogain"]["silence-threshold"], -48.0)
