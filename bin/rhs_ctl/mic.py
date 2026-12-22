@@ -132,8 +132,8 @@ def _build_mic_preset_data(st):
     preset_data["equalizer"] = {"bypass": False, "input-gain": mic_preamp, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eq_gains), "right": make_eq_channel_bands(eq_gains)}
     plugins_order.append("equalizer")
     if st["norm_enabled"]:
-        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -45.0, "target": -18.0, "window": 3.0}
-        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=1.0, release=2.0, lookahead=1.0, oversampling="None", alr=False)
+        preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 8.0, "output-gain": 0.0, "reference": "Geometric Mean (MSI)", "silence-threshold": -48.0, "target": -18.0, "window": 3.0}
+        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=1.0, release=2.0, lookahead=1.0, oversampling="None", alr=False, mode="Herm Wide")
         plugins_order.extend(["autogain", "limiter"])
     preset_data["plugins_order"] = plugins_order
     return preset_data

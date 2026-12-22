@@ -348,7 +348,7 @@ def make_eq_channel_bands(gains):
     return {f"band{i}": make_eq_band(f, gains[i], q=1.4) for i, f in enumerate(freqs)}
 
 
-def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True):
+def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0):
     """Build an EasyEffects 8.x LSP Limiter block obeying LSP attack/release bounds."""
     la = max(0.1, float(lookahead))
     atk = min(float(attack), la)
@@ -356,7 +356,7 @@ def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, 
     return {
         "alr": bool(alr),
         "alr-attack": 5.0,
-        "alr-knee": 0.0,
+        "alr-knee": alr_knee,
         "alr-release": 50.0,
         "attack": atk,
         "bypass": False,
@@ -364,7 +364,7 @@ def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, 
         "gain-boost": False,
         "input-gain": 0.0,
         "lookahead": la,
-        "mode": "Herm Thin",
+        "mode": mode,
         "output-gain": 0.0,
         "oversampling": oversampling,
         "release": rel,
@@ -375,13 +375,17 @@ def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, 
     }
 
 
-def make_compressor_preset(threshold=-20.0, ratio=2.8, attack=8.0, release=150.0, knee=-6.0, makeup=0.0):
-    """Build an EasyEffects 8.x LSP Compressor block for fast gaming transient leveling."""
+def make_compressor_preset(threshold=-18.0, ratio=2.8, attack=4.0, release=140.0, knee=-6.0, makeup=0.0, hpf_mode="12 dB/oct", hpf_freq=100.0):
+    """Build an EasyEffects 8.x LSP Compressor block with sidechain HPF to prevent bass pumping."""
     return {
         "attack": attack,
         "bypass": False,
+        "hpf-frequency": hpf_freq,
+        "hpf-mode": hpf_mode,
         "input-gain": 0.0,
         "knee": knee,
+        "lpf-frequency": 20000.0,
+        "lpf-mode": "Off",
         "makeup": makeup,
         "mode": "Downward",
         "output-gain": 0.0,
@@ -393,6 +397,22 @@ def make_compressor_preset(threshold=-20.0, ratio=2.8, attack=8.0, release=150.0
         "sidechain-type": "Feed-forward",
         "stereo-split": False,
         "threshold": threshold,
+    }
+
+
+def make_exciter_preset(amount=1.5, harmonics=3.0, scope=5500.0, ceil_freq=16000.0, blend=2.0):
+    """Build a zero-latency EasyEffects 8.x Calf Exciter block for airy upper-frequency clarity."""
+    return {
+        "amount": round(float(amount), 1),
+        "blend": blend,
+        "bypass": False,
+        "ceil": ceil_freq,
+        "ceil-active": True,
+        "harmonics": harmonics,
+        "input-gain": 0.0,
+        "listen": False,
+        "output-gain": 0.0,
+        "scope": scope,
     }
 
 
