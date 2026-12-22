@@ -190,6 +190,27 @@ def ensure_spatial_out_linked_to_easyeffects():
         pass
 
 
+def get_sinks_volume_mute_map():
+    """Read volume percent and mute state for all sinks in a single pactl JSON call."""
+    result = {}
+    try:
+        out = subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], stderr=subprocess.DEVNULL, text=True)
+        for entry in json.loads(out):
+            name = entry.get("name", "")
+            if not name:
+                continue
+            vol_pct = None
+            vol_map = entry.get("volume") or {}
+            if isinstance(vol_map, dict) and vol_map:
+                first = next(iter(vol_map.values()), {})
+                m = re.search(r"(\d+)%", str(first.get("value_percent", "") if isinstance(first, dict) else ""))
+                vol_pct = int(m.group(1)) if m else None
+            result[name] = (vol_pct, bool(entry.get("mute", False)))
+    except Exception:
+        pass
+    return result
+
+
 def get_sink_volume_percent(sink_name):
     if not sink_name:
         return None

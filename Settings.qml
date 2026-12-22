@@ -55,10 +55,10 @@ PluginSettings {
     readonly property var _defaultSwMeta: [
         { id: "AutoEQ (Harman Studio)", label: "AutoEQ (Harman Studio)", visible: true, builtin: true, preamp: -8.4, bands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], parametricBands: _harmanParametric },
         { id: "Flat (0 dB)", label: "Flat (0 dB)", visible: true, builtin: true, preamp: 0.0, bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
-        { id: "Acoustic & Vocal", label: "Acoustic & Vocal", visible: true, builtin: true, preamp: 0.0, bands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0] },
-        { id: "Bass Heavy (Electronic)", label: "Bass Heavy (Electronic)", visible: true, builtin: true, preamp: 0.0, bands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0] },
-        { id: "Competitive FPS (Spatial)", label: "Competitive FPS (Spatial)", visible: true, builtin: true, preamp: 0.0, bands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0] },
-        { id: "Cinema & Immersion", label: "Cinema & Immersion", visible: true, builtin: true, preamp: 0.0, bands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5] }
+        { id: "Acoustic & Vocal", label: "Acoustic & Vocal", visible: true, builtin: true, preamp: -5.2, bands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0] },
+        { id: "Bass Heavy (Electronic)", label: "Bass Heavy (Electronic)", visible: true, builtin: true, preamp: -8.9, bands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0] },
+        { id: "Competitive FPS (Spatial)", label: "Competitive FPS (Spatial)", visible: true, builtin: true, preamp: -7.1, bands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0] },
+        { id: "Cinema & Immersion", label: "Cinema & Immersion", visible: true, builtin: true, preamp: -5.9, bands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5] }
     ]
     readonly property var _defaultMicMeta: [
         { id: "По умолчанию (Чистый голос)", label: "По умолчанию (Чистый голос)", visible: true, builtin: true, bands: [-6.0, -3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },

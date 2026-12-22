@@ -26,7 +26,7 @@ from .easyeffects import (
     make_eq_channel_bands,
     make_limiter_preset,
 )
-from .eq import calc_10_bands_from_param, parse_eq_profile, run_import_dialog
+from .eq import calc_10_bands_from_param, eval_parametric_filter_db, parse_eq_profile, run_import_dialog
 from .hid import send_command
 from .storage import (
     atomic_write_json,
@@ -92,6 +92,23 @@ def parse_mic_eq_content(text):
     return parse_eq_profile(text, TARGET_MIC_FREQS, -12.0, 12.0, integer_output=False, allow_raw_fallback=False)["bands"]
 
 
+def _compute_mic_eq_preamp(eq_gains):
+    peak = max(
+        (
+            sum(
+                eval_parametric_filter_db(
+                    {"frequency": TARGET_MIC_FREQS[j], "gain": float(eq_gains[j]), "q": 1.4, "type": "Bell"},
+                    20.0 * (1000.0 ** (i / 119.0)),
+                )
+                for j in range(len(eq_gains))
+            )
+            for i in range(120)
+        ),
+        default=0.0,
+    )
+    return round(-peak - 0.5, 1) if peak > 0.0 else 0.0
+
+
 def _build_mic_preset_data(st):
     plugins_order, preset_data = [], {"blocklist": []}
     if st["clarity_enabled"]:
@@ -111,11 +128,12 @@ def _build_mic_preset_data(st):
         (v for k, v in all_profiles.items() if k.lower().strip() == str(active_name).lower().strip()),
         DEFAULT_MIC_PROFILES["По умолчанию (Чистый голос)"],
     )
-    preset_data["equalizer"] = {"bypass": False, "input-gain": 0.0, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eq_gains), "right": make_eq_channel_bands(eq_gains)}
+    mic_preamp = _compute_mic_eq_preamp(eq_gains)
+    preset_data["equalizer"] = {"bypass": False, "input-gain": mic_preamp, "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(eq_gains), "right": make_eq_channel_bands(eq_gains)}
     plugins_order.append("equalizer")
     if st["norm_enabled"]:
         preset_data["autogain"] = {"bypass": False, "input-gain": 0.0, "maximum-history": 10.0, "output-gain": 0.0, "reference": "Geometric Mean", "silence-threshold": -45.0, "target": -18.0, "window": 3.0}
-        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=50.0, oversampling="Half x4/24 bit", alr=True)
+        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=1.0, release=2.0, lookahead=1.0, oversampling="None", alr=False)
         plugins_order.extend(["autogain", "limiter"])
     preset_data["plugins_order"] = plugins_order
     return preset_data

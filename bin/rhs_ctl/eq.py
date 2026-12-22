@@ -338,8 +338,11 @@ def _build_output_preset_data():
             "target": round(max(-22.0, min(-8.0, -23.0 + sn_lvl)), 1), "window": 3.0,
         }
         plugins_order.extend(["compressor", "autogain"])
-    preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=5.0, release=50.0, oversampling="Half x4/24 bit", alr=True)
-    preset_data["plugins_order"] = plugins_order + ["limiter"]
+    if plugins_order:
+        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True)
+        preset_data["plugins_order"] = plugins_order + ["limiter"]
+    else:
+        preset_data["plugins_order"] = []
     return preset_data
 
 
@@ -628,7 +631,7 @@ def cmd_eq_preset(fd, preset):
         apply_output_dsp()
     rom_map = {"flat": 0x00, "flat (0 db)": 0x00, "flat (0db)": 0x00, "game": 0x07, "music": 0x08, "movie": 0x09}
     has_override = any(k.lower().strip() == p_lower for k in load_user_profiles())
-    has_enhancements = load_bass_boost().get("enabled", False) or load_voice_clarity().get("enabled", False)
+    has_enhancements = load_bass_boost().get("enabled", False) or load_voice_clarity().get("enabled", False) or load_sound_normalization().get("enabled", False)
     if p_lower in rom_map and not has_override and not has_enhancements:
         from .hid import send_command
         pid = rom_map[p_lower]

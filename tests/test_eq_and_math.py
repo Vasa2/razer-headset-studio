@@ -161,18 +161,64 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertEqual(out["compressor"]["mode"], "Downward")
         self.assertTrue(out["limiter"]["alr"])
         self.assertEqual(out["limiter"]["threshold"], -1.0)
-        self.assertEqual(out["limiter"]["oversampling"], "Half x4/24 bit")
+        self.assertEqual(out["limiter"]["lookahead"], 2.0)
+        self.assertEqual(out["limiter"]["attack"], 2.0)
+        self.assertEqual(out["limiter"]["release"], 4.0)
+        self.assertEqual(out["limiter"]["oversampling"], "Half x2/24 bit")
+
+        # Pure hardware DSP mode with all software enhancements disabled bypasses limiter for 0 ms latency
+        with (
+            mock.patch.object(eq, "load_bass_boost", return_value={"enabled": False, "level": 4}),
+            mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": False, "level": 4}),
+            mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": False, "level": 8}),
+            mock.patch.object(eq, "load_eq_mode", return_value={"mode": "hardware", "software_preset": "Flat (0 dB)"}),
+            mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
+        ):
+            hw_bypass = eq._build_output_preset_data()
+        self.assertEqual(hw_bypass["plugins_order"], [])
 
         with (
-            mock.patch.object(mic, "load_mic_settings", return_value={"clarity_enabled": True, "gate_enabled": True, "gate_threshold": 40, "norm_enabled": True, "eq_preset": "default"}),
+            mock.patch.object(mic, "load_mic_settings", return_value={"clarity_enabled": True, "gate_enabled": True, "gate_threshold": 40, "norm_enabled": True, "eq_preset": "boost"}),
             mock.patch.object(mic, "load_mic_profiles", return_value=constants.DEFAULT_MIC_PROFILES),
         ):
             inp = mic._build_mic_preset_data(mic.load_mic_settings())
         self.assertEqual(inp["plugins_order"], ["rnnoise", "gate", "equalizer", "autogain", "limiter"])
         self.assertEqual(inp["rnnoise"]["release"], 50.0)
         self.assertEqual(inp["gate"]["reduction"], -16.0)
+        self.assertLess(inp["equalizer"]["input-gain"], -5.0)
         self.assertEqual(inp["autogain"]["silence-threshold"], -45.0)
-        self.assertTrue(inp["limiter"]["alr"])
+        self.assertFalse(inp["limiter"]["alr"])
+        self.assertEqual(inp["limiter"]["lookahead"], 1.0)
+        self.assertEqual(inp["limiter"]["release"], 2.0)
+        self.assertEqual(inp["limiter"]["oversampling"], "None")
+
+        # Verify all factory software EQ presets have non-clipping headroom
+        for name, entry in constants.DEFAULT_SW_PROFILES.items():
+            pre = constants.get_software_profile_preamp(entry)
+            pb = constants.get_software_profile_parametric(entry)
+            gb = constants.get_software_profile_bands(entry)
+            peak = max(
+                sum(eq.eval_parametric_filter_db(b, 20.0 * (1000.0 ** (i / 119.0))) for b in pb)
+                if pb
+                else sum(eq.eval_parametric_filter_db({"frequency": constants.TARGET_FREQS[j], "gain": gb[j], "q": 1.4, "type": "Bell"}, 20.0 * (1000.0 ** (i / 119.0))) for j in range(10))
+                for i in range(120)
+            )
+            self.assertLessEqual(pre + peak, 0.1, f"Factory preset {name} exceeds 0 dBFS: {pre + peak:.2f}")
+
+        # Verify LSP Limiter bounds enforcement
+        lim = eq.make_limiter_preset(attack=10.0, release=50.0, lookahead=2.0)
+        self.assertEqual(lim["attack"], 2.0)
+        self.assertEqual(lim["release"], 4.0)
+
+    def test_spatial_conf_has_14_convolvers_zero_rear_delay_and_blocksize(self):
+        conf_path = os.path.join(PLUGIN_ROOT, "assets", "spatial-7.1.conf")
+        with open(conf_path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        self.assertEqual(txt.count("label = convolver"), 14)
+        self.assertIn("name = mixFC_LFE", txt)
+        self.assertEqual(txt.count("blocksize = 256"), 14)
+        self.assertIn("channelmix.rear-delay = 0.0", txt)
+        self.assertIn("channelmix.upmix      = false", txt)
 
 
 if __name__ == "__main__":

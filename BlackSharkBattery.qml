@@ -142,10 +142,10 @@ PluginComponent {
     readonly property var defaultSoftwarePresetConfig: [
         { id: "AutoEQ (Harman Studio)", label: "AutoEQ (Harman Studio)", visible: true, builtin: true, bands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], defaultBands: [7.9, 9.6, -0.1, 2.5, 4.7, 0.1, -2.1, 2.6, -3.7, 1.8], preamp: -8.4 },
         { id: "Flat (0 dB)", label: "Flat (0 dB)", visible: true, builtin: true, bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], defaultBands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], preamp: 0.0 },
-        { id: "Acoustic & Vocal", label: "Acoustic & Vocal", visible: true, builtin: true, bands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], defaultBands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], preamp: 0.0 },
-        { id: "Bass Heavy (Electronic)", label: "Bass Heavy (Electronic)", visible: true, builtin: true, bands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], defaultBands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], preamp: 0.0 },
-        { id: "Competitive FPS (Spatial)", label: "Competitive FPS (Spatial)", visible: true, builtin: true, bands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], defaultBands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], preamp: 0.0 },
-        { id: "Cinema & Immersion", label: "Cinema & Immersion", visible: true, builtin: true, bands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], defaultBands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], preamp: 0.0 }
+        { id: "Acoustic & Vocal", label: "Acoustic & Vocal", visible: true, builtin: true, bands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], defaultBands: [-1.0, 0.0, 1.0, 2.0, 3.0, 3.5, 2.5, 1.5, 2.0, 1.0], preamp: -5.2 },
+        { id: "Bass Heavy (Electronic)", label: "Bass Heavy (Electronic)", visible: true, builtin: true, bands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], defaultBands: [7.0, 6.0, 4.0, 1.5, 0.0, -1.0, 0.0, 1.5, 3.0, 4.0], preamp: -8.9 },
+        { id: "Competitive FPS (Spatial)", label: "Competitive FPS (Spatial)", visible: true, builtin: true, bands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], defaultBands: [-3.0, -2.0, -1.0, 1.0, 2.0, 3.5, 5.0, 4.5, 1.0, -2.0], preamp: -7.1 },
+        { id: "Cinema & Immersion", label: "Cinema & Immersion", visible: true, builtin: true, bands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], defaultBands: [4.5, 3.5, 1.5, 0.0, 0.5, 1.5, 2.5, 3.5, 4.0, 3.5], preamp: -5.9 }
     ]
     readonly property var activeSoftwarePresetConfig: {
         var cfg = root._readSetting(root.pluginData, "softwarePresetConfig", null);

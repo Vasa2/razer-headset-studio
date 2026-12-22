@@ -32,6 +32,7 @@ from .spatial import (
     ensure_spatial_out_linked_to_easyeffects,
     get_current_default_sink,
     get_sink_volume_percent,
+    get_sinks_volume_mute_map,
     get_spatial_status,
     is_sink_available,
     is_sink_muted,
@@ -285,9 +286,13 @@ def _handle_hw_hotplug(hw_sink):
     return new_hw, (virt_vol, virt_mute, time.monotonic() + 0.15)
 
 
-def _sync_step_state(hw_sink, def_sink, state, now):
-    cur_hw_vol, cur_hw_mute = get_sink_volume_percent(hw_sink), is_sink_muted(hw_sink)
-    cur_v_vol, cur_v_mute = get_sink_volume_percent(def_sink), is_sink_muted(def_sink)
+def _sync_step_state(hw_sink, def_sink, state, now, snap=None):
+    if snap is not None and hw_sink in snap and def_sink in snap:
+        cur_hw_vol, cur_hw_mute = snap[hw_sink]
+        cur_v_vol, cur_v_mute = snap[def_sink]
+    else:
+        cur_hw_vol, cur_hw_mute = get_sink_volume_percent(hw_sink), is_sink_muted(hw_sink)
+        cur_v_vol, cur_v_mute = get_sink_volume_percent(def_sink), is_sink_muted(def_sink)
     if cur_hw_vol is None or cur_v_vol is None:
         return state, 0.0
     if (state[0] is not None and abs(cur_hw_vol - state[0]) >= 1) or (cur_hw_mute != state[1]):
@@ -305,6 +310,34 @@ def _sync_step_state(hw_sink, def_sink, state, now):
     return (cur_hw_vol, cur_hw_mute, cur_v_vol, cur_v_mute), 0.0
 
 
+def _process_subscribe_line(line, hw_sink, state, mtime, hotplug_ts, now):
+    is_sink_evt, is_src_evt = should_handle_subscribe_event(line)
+    cur_mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
+    target_changed = cur_mtime != mtime
+    if target_changed:
+        mtime = cur_mtime
+        reset_device_cache()
+    if is_src_evt and not target_changed:
+        if now - hotplug_ts >= HOTPLUG_DEBOUNCE_SECONDS:
+            hotplug_ts = now
+            reset_device_cache()
+            sync_audio_routing_on_hotplug(hw_sink)
+        if not is_sink_evt:
+            return hw_sink, state, mtime, hotplug_ts, 0.0
+    snap = get_sinks_volume_mute_map()
+    if hw_sink not in snap or snap[hw_sink][0] is None or target_changed or "new" in line or "remove" in line:
+        hw_sink, mirrored = _handle_hw_hotplug(hw_sink)
+        if mirrored is not None:
+            v, m, ign = mirrored
+            return hw_sink, (v, m, v, m), mtime, time.monotonic(), ign
+        snap = get_sinks_volume_mute_map()
+    def_sink = get_current_default_sink()
+    if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink"):
+        state, next_ignore = _sync_step_state(hw_sink, def_sink, state, now, snap=snap)
+        return hw_sink, state, mtime, hotplug_ts, next_ignore
+    return hw_sink, state, mtime, hotplug_ts, 0.0
+
+
 def _run_subscribe_loop(hw_sink, state, mtime, hotplug_ts):
     proc = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     ignore_until = 0.0
@@ -314,29 +347,9 @@ def _run_subscribe_loop(hw_sink, state, mtime, hotplug_ts):
             is_sink_evt, is_src_evt = should_handle_subscribe_event(line)
             if (not is_sink_evt and not is_src_evt) or (now := time.monotonic()) < ignore_until:
                 continue
-            cur_mtime = os.path.getmtime(AUDIO_TARGET_FILE) if os.path.exists(AUDIO_TARGET_FILE) else 0.0
-            target_changed = cur_mtime != mtime
-            if target_changed:
-                mtime = cur_mtime
-                reset_device_cache()
-            if is_src_evt and not target_changed:
-                if now - hotplug_ts >= HOTPLUG_DEBOUNCE_SECONDS:
-                    hotplug_ts = now
-                    reset_device_cache()
-                    sync_audio_routing_on_hotplug(hw_sink)
-                if not is_sink_evt:
-                    continue
-            if get_sink_volume_percent(hw_sink) is None or target_changed or "new" in line or "remove" in line:
-                hw_sink, mirrored = _handle_hw_hotplug(hw_sink)
-                if mirrored is not None:
-                    v, m, ignore_until = mirrored
-                    hotplug_ts, state = time.monotonic(), (v, m, v, m)
-                    continue
-            def_sink = get_current_default_sink()
-            if def_sink in (SPATIAL_SINK_NAME, "easyeffects_sink"):
-                state, next_ignore = _sync_step_state(hw_sink, def_sink, state, now)
-                if next_ignore:
-                    ignore_until = next_ignore
+            hw_sink, state, mtime, hotplug_ts, next_ignore = _process_subscribe_line(line, hw_sink, state, mtime, hotplug_ts, now)
+            if next_ignore:
+                ignore_until = next_ignore
         return hw_sink, state
     finally:
         if proc.poll() is None:

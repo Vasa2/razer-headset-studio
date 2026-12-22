@@ -348,23 +348,26 @@ def make_eq_channel_bands(gains):
     return {f"band{i}": make_eq_band(f, gains[i], q=1.4) for i, f in enumerate(freqs)}
 
 
-def make_limiter_preset(threshold=-1.0, attack=5.0, release=50.0, oversampling="Half x4/24 bit", alr=True):
-    """Build an EasyEffects 8.x LSP Limiter block tuned for clean transparent peak control."""
+def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True):
+    """Build an EasyEffects 8.x LSP Limiter block obeying LSP attack/release bounds."""
+    la = max(0.1, float(lookahead))
+    atk = min(float(attack), la)
+    rel = min(float(release), la * 2.0)
     return {
         "alr": bool(alr),
         "alr-attack": 5.0,
         "alr-knee": 0.0,
         "alr-release": 50.0,
-        "attack": attack,
+        "attack": atk,
         "bypass": False,
         "dithering": "None",
         "gain-boost": False,
         "input-gain": 0.0,
-        "lookahead": 5.0,
+        "lookahead": la,
         "mode": "Herm Thin",
         "output-gain": 0.0,
         "oversampling": oversampling,
-        "release": release,
+        "release": rel,
         "sidechain-preamp": 0.0,
         "sidechain-type": "Internal",
         "stereo-link": 100.0,
