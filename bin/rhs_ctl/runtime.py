@@ -14,9 +14,10 @@ from .constants import (
     CTL_BIN,
     HRIR_DIR,
     PLUGIN_ASSETS_DIR,
+    SPATIAL_PROFILES,
 )
 from .easyeffects import has_user_systemd
-from .storage import atomic_write_text, read_text_safe
+from .storage import atomic_write_text, load_spatial_state, read_text_safe
 
 
 def _write_if_changed(path, content):
@@ -51,19 +52,31 @@ def ensure_cli_symlink():
         pass
 
 
+def _copy_if_bytes_differ(src, dst):
+    with open(src, "rb") as sf:
+        src_bytes = sf.read()
+    if os.path.exists(dst):
+        with open(dst, "rb") as df:
+            if df.read() == src_bytes:
+                return
+    shutil.copy2(src, dst)
+
+
 def _sync_hrir_and_udev(home_dir):
     src_hrir = os.path.join(PLUGIN_ASSETS_DIR, "hrir")
     if os.path.isdir(src_hrir):
         for fname in os.listdir(src_hrir):
-            if fname.endswith(".wav") and not os.path.exists(os.path.join(HRIR_DIR, fname)):
+            if fname.endswith(".wav"):
                 try:
-                    shutil.copy2(os.path.join(src_hrir, fname), os.path.join(HRIR_DIR, fname))
+                    _copy_if_bytes_differ(os.path.join(src_hrir, fname), os.path.join(HRIR_DIR, fname))
                 except Exception:
                     pass
     sp_src = os.path.join(PLUGIN_ASSETS_DIR, "spatial-7.1.conf")
     if os.path.exists(sp_src):
         try:
             rendered = read_text_safe(sp_src, "").replace("@USER_HOME@", home_dir)
+            prof_gain = float(SPATIAL_PROFILES.get(load_spatial_state().get("profile", "razer_thx"), {}).get("gain", 1.0))
+            rendered = re.sub(r"(label = convolver[^\n]*\bgain = )\d+(?:\.\d+)?", lambda m: f"{m.group(1)}{prof_gain:.3f}", rendered)
             if rendered:
                 _write_if_changed(os.path.join(CONFIG_DIR, "spatial-7.1.conf"), rendered)
         except Exception:
@@ -71,15 +84,7 @@ def _sync_hrir_and_udev(home_dir):
     udev_src, udev_dst = os.path.join(PLUGIN_ASSETS_DIR, "99-razer-blackshark.rules"), os.path.join(CONFIG_DIR, "99-razer-blackshark.rules")
     if os.path.exists(udev_src):
         try:
-            with open(udev_src, "rb") as f:
-                src_bytes = f.read()
-            if os.path.exists(udev_dst):
-                with open(udev_dst, "rb") as df:
-                    dst_bytes = df.read()
-            else:
-                dst_bytes = b""
-            if src_bytes != dst_bytes:
-                shutil.copy2(udev_src, udev_dst)
+            _copy_if_bytes_differ(udev_src, udev_dst)
         except Exception:
             pass
 

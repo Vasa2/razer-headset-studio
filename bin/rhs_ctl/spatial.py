@@ -328,20 +328,19 @@ def list_spatial_profiles():
     return list(SPATIAL_PROFILES.values())
 
 
-def _spatial_enable(state):
-    ensure_runtime_environment()
-    ensure_wireplumber_routing_clean()
-    ensure_easyeffects_running()
-    patch_spatial_conf_home(os.path.join(CONFIG_DIR, "spatial-7.1.conf"))
-    prof_id = state.get("profile", "razer_thx")
-    target_wav = os.path.join(HRIR_DIR, SPATIAL_PROFILES.get(prof_id, {}).get("file", f"{prof_id}.wav"))
-    if not os.path.exists(target_wav) and not os.path.exists(ACTIVE_HRIR):
-        target_wav = os.path.join(HRIR_DIR, "atmos.wav")
-    if os.path.exists(target_wav):
-        _atomic_symlink(target_wav, ACTIVE_HRIR)
-    if not is_spatial_service_running():
-        _start_spatial_service()
-        time.sleep(0.3)
+def apply_spatial_conf_gain(sp_conf_path, gain_val):
+    """Update scalar convolver gain in spatial-7.1.conf without altering any other directives."""
+    if not os.path.exists(sp_conf_path):
+        return False
+    content = read_text_safe(sp_conf_path, "")
+    updated = re.sub(r"(label = convolver[^\n]*\bgain = )\d+(?:\.\d+)?", lambda m: f"{m.group(1)}{float(gain_val):.3f}", content)
+    if updated and updated != content:
+        atomic_write_text(sp_conf_path, updated)
+        return True
+    return False
+
+
+def _finalize_spatial_activation():
     for _ in range(15):
         if is_spatial_sink_available():
             break
@@ -354,6 +353,27 @@ def _spatial_enable(state):
         if hw_vol is not None:
             set_sink_volume_percent(SPATIAL_SINK_NAME, hw_vol)
         set_sink_muted(SPATIAL_SINK_NAME, is_sink_muted(hw_sink))
+
+
+def _spatial_enable(state):
+    ensure_runtime_environment()
+    ensure_wireplumber_routing_clean()
+    ensure_easyeffects_running()
+    sp_conf = os.path.join(CONFIG_DIR, "spatial-7.1.conf")
+    patch_spatial_conf_home(sp_conf)
+    prof_id = state.get("profile", "razer_thx")
+    target_wav = os.path.join(HRIR_DIR, SPATIAL_PROFILES.get(prof_id, {}).get("file", f"{prof_id}.wav"))
+    if not os.path.exists(target_wav) and not os.path.exists(ACTIVE_HRIR):
+        target_wav = os.path.join(HRIR_DIR, "atmos.wav")
+    if os.path.exists(target_wav):
+        _atomic_symlink(target_wav, ACTIVE_HRIR)
+    gain_changed = apply_spatial_conf_gain(sp_conf, SPATIAL_PROFILES.get(prof_id, {}).get("gain", 1.0))
+    if not is_spatial_service_running():
+        _start_spatial_service()
+        time.sleep(0.3)
+    elif gain_changed:
+        _restart_spatial_service()
+    _finalize_spatial_activation()
     ensure_volume_sync_service_running()
     state["enabled"] = True
     save_spatial_state(state)
@@ -422,6 +442,7 @@ def cmd_spatial_profile(profile_key):
         sys.exit(1)
 
     _atomic_symlink(wav_file, ACTIVE_HRIR)
+    apply_spatial_conf_gain(os.path.join(CONFIG_DIR, "spatial-7.1.conf"), SPATIAL_PROFILES.get(norm_key, {}).get("gain", 1.0))
 
     state = load_spatial_state()
     state["profile"] = norm_key
@@ -429,12 +450,14 @@ def cmd_spatial_profile(profile_key):
 
     if is_spatial_service_running():
         _restart_spatial_service()
-        for _ in range(15):
-            if is_spatial_sink_available():
-                break
-            time.sleep(0.1)
         if state.get("enabled", False):
-            apply_default_sink(SPATIAL_SINK_NAME)
+            _finalize_spatial_activation()
+        else:
+            for _ in range(15):
+                if is_spatial_sink_available():
+                    break
+                time.sleep(0.1)
+            ensure_spatial_out_linked_to_easyeffects()
 
     print(f"OK: Razer Spatial Audio profile switched to: {prof_name}")
 

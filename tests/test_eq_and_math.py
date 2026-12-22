@@ -226,10 +226,46 @@ class EqParserAndMathTests(unittest.TestCase):
         with open(conf_path, "r", encoding="utf-8") as f:
             txt = f.read()
         self.assertEqual(txt.count("label = convolver"), 14)
-        self.assertIn("name = mixFC_LFE", txt)
+        self.assertNotIn("mixFC_LFE", txt)
         self.assertEqual(txt.count("blocksize = 256"), 14)
+        self.assertEqual(txt.count("gain = 1.0"), 14)
+        self.assertIn('control = { "Gain 8" = 0.707 }', txt)
+        self.assertIn('{ output = "copyLFE:Out"    input="mixL:In 8" }', txt)
+        self.assertIn('{ output = "copyLFE:Out"    input="mixR:In 8" }', txt)
         self.assertIn("channelmix.rear-delay = 0.0", txt)
         self.assertIn("channelmix.upmix      = false", txt)
+
+    def test_razer_thx_hrir_channel_order_and_profile_gains(self):
+        import struct
+
+        wav_path = os.path.join(PLUGIN_ROOT, "assets", "hrir", "razer_thx.wav")
+        with open(wav_path, "rb") as f:
+            data = f.read()
+        pos, ch, pcm = 12, 0, b""
+        while pos + 8 <= len(data):
+            cid, csz = struct.unpack_from("<4sI", data, pos)
+            pos += 8
+            chunk = data[pos : pos + csz]
+            pos += csz + (csz & 1)
+            if cid == b"fmt ":
+                _, ch = struct.unpack_from("<HH", chunk, 0)
+            elif cid == b"data":
+                pcm = chunk
+        self.assertEqual(ch, 14)
+        vals = struct.unpack(f"<{len(pcm) // 4}f", pcm)
+        cols = [vals[c::ch] for c in range(ch)]
+        self.assertEqual(cols[6], cols[13])
+        self.assertEqual(cols[0], cols[7])
+        pk = lambda c: max(range(len(cols[c])), key=lambda i: abs(cols[c][i]))
+        self.assertEqual(pk(0), 0)
+        self.assertEqual(pk(6), 0)
+        self.assertGreater(pk(3), pk(1))
+        self.assertGreater(pk(1), pk(0))
+        fc_db = 10.0 * math.log10(sum(v * v for v in cols[6]))
+        self.assertGreater(fc_db, -8.0)
+        for pid, meta in constants.SPATIAL_PROFILES.items():
+            self.assertGreater(meta["gain"], 0.3, pid)
+            self.assertLess(meta["gain"], 1.5, pid)
 
 
 if __name__ == "__main__":

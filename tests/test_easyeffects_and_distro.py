@@ -113,6 +113,41 @@ class EasyEffectsAndDistroTests(unittest.TestCase):
         self.assertEqual(sockets[0], "/tmp/custom-run/EasyEffectsServer")
         self.assertIn(f"/run/user/{os.getuid()}/EasyEffectsServer", sockets)
 
+    def test_spatial_profile_switch_applies_gain_relinks_and_syncs_volume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hrir_dir = os.path.join(tmp, "hrir")
+            os.makedirs(hrir_dir, exist_ok=True)
+            wav = os.path.join(hrir_dir, "cmss.wav")
+            with open(wav, "wb") as f:
+                f.write(b"RIFF")
+            sp_conf = os.path.join(tmp, "spatial-7.1.conf")
+            with open(sp_conf, "w", encoding="utf-8") as f:
+                f.write('{ type = builtin label = convolver name = convFL_L config = { filename = "a.wav" channel = 0 blocksize = 256 gain = 1.0 } }\n')
+            with (
+                mock.patch.object(spatial, "HRIR_DIR", hrir_dir),
+                mock.patch.object(spatial, "ACTIVE_HRIR", os.path.join(hrir_dir, "active.wav")),
+                mock.patch.object(spatial, "CONFIG_DIR", tmp),
+                mock.patch.object(spatial, "load_spatial_state", return_value={"enabled": True, "profile": "atmos"}),
+                mock.patch.object(spatial, "save_spatial_state"),
+                mock.patch.object(spatial, "is_spatial_service_running", return_value=True),
+                mock.patch.object(spatial, "is_spatial_sink_available", return_value=True),
+                mock.patch.object(spatial, "_restart_spatial_service"),
+                mock.patch.object(spatial, "ensure_spatial_out_linked_to_easyeffects") as relink,
+                mock.patch.object(spatial, "apply_default_sink") as apply_def,
+                mock.patch.object(spatial, "get_blackshark_sink_name", return_value="alsa_output.razer"),
+                mock.patch.object(spatial, "get_sink_volume_percent", return_value=82),
+                mock.patch.object(spatial, "is_sink_muted", return_value=False),
+                mock.patch.object(spatial, "set_sink_volume_percent") as set_vol,
+                mock.patch.object(spatial, "set_sink_muted") as set_mute,
+            ):
+                spatial.cmd_spatial_profile("cmss")
+            with open(sp_conf, "r", encoding="utf-8") as f:
+                self.assertIn("gain = 0.468", f.read())
+            relink.assert_called_once()
+            apply_def.assert_called_once_with(spatial.SPATIAL_SINK_NAME)
+            set_vol.assert_called_once_with(spatial.SPATIAL_SINK_NAME, 82)
+            set_mute.assert_called_once_with(spatial.SPATIAL_SINK_NAME, False)
+
 
 if __name__ == "__main__":
     unittest.main()
