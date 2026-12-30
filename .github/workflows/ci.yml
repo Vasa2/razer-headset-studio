@@ -16,9 +16,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check Python syntax and shell scripts
+      - name: Check Python syntax, function size, and shell scripts
         run: |
-          python3 -m py_compile bin/blackshark-ctl bin/rhs_ctl/*.py
+          python3 -m py_compile bin/blackshark-ctl bin/rhs_ctl/*.py tests/*.py
+          python3 -c 'import ast, pathlib; over=[(str(p),n.name,n.end_lineno-n.lineno+1) for p in sorted(pathlib.Path("bin/rhs_ctl").glob("*.py")) for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.end_lineno-n.lineno+1>40]; assert not over, over'
           bash -n install.sh
 
       - name: Run unit tests (backend, HID, EQ, i18n, manifest)

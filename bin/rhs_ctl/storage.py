@@ -9,14 +9,17 @@ import tempfile
 
 from .constants import (
     ACTIVE_PRESET_FILE,
+    AIR_CLARITY_FILE,
     AUDIO_TARGET_FILE,
     BASS_BOOST_FILE,
     CONFIG_DIR,
+    CROSSFEED_FILE,
     DEFAULT_MIC_PROFILES,
     DEFAULT_MIC_SETTINGS,
     DEFAULT_PROFILES,
     DEFAULT_SIDETONE,
     DEFAULT_SW_PROFILES,
+    DSP_QUALITY_FILE,
     EQ_MODE_FILE,
     LANGUAGE_FILE,
     MIC_PROFILES_FILE,
@@ -425,6 +428,36 @@ def load_sound_normalization():
 
 def save_sound_normalization(state):
     _save_json_dict(SOUND_NORM_FILE, state)
+
+
+def load_air_clarity():
+    d = _load_json_dict(AIR_CLARITY_FILE, {"enabled": False, "level": 3})
+    return {"enabled": bool(d.get("enabled", False)), "level": _safe_clamped_int(d.get("level", 3), 3, 1, 15)}
+
+
+def save_air_clarity(state):
+    _save_json_dict(AIR_CLARITY_FILE, state)
+
+
+def load_crossfeed():
+    d = _load_json_dict(CROSSFEED_FILE, {"enabled": False})
+    return {"enabled": bool(d.get("enabled", False))}
+
+
+def save_crossfeed(state):
+    _save_json_dict(CROSSFEED_FILE, state)
+
+
+def load_dsp_quality():
+    val = read_text_safe(DSP_QUALITY_FILE, "").strip().lower()
+    return "hifi" if val == "hifi" else "low-latency"
+
+
+def save_dsp_quality(mode):
+    clean = "hifi" if str(mode).strip().lower() in ("hifi", "hi-fi", "quality", "true-peak") else "low-latency"
+    with file_lock(DSP_QUALITY_FILE):
+        atomic_write_text(DSP_QUALITY_FILE, clean)
+    return clean
 
 
 def _safe_clamped_int(val, default, lo, hi):

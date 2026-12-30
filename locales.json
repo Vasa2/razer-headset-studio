@@ -296,7 +296,13 @@
     "Удалить": "Delete",
     "Улучшения": "Enhancements",
     "Чип": "Chip",
-    "Шумовой порог": "Noise Gate"
+    "Шумовой порог": "Noise Gate",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Airy treble sparkle and clarity (5.5–16 kHz) via zero-latency Calf Exciter",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Natural headphone stereo stage (BS2B); auto-bypassed in 7.1 Spatial",
+    "Качество лимитера": "Limiter Quality",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Low latency (2 ms, Half x2) or studio True Peak (5 ms, 24-bit)",
+    "Отклик (2 мс)": "Low Latency (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "uk": {
     "Основные": "Основні",
@@ -595,7 +601,13 @@
     "Удалить": "Видалити",
     "Улучшения": "Покращення",
     "Чип": "Чіп",
-    "Шумовой порог": "Шумовий поріг"
+    "Шумовой порог": "Шумовий поріг",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Повітряний блиск і чіткість ВЧ (5.5–16 кГц) через Calf Exciter без зайвої затримки",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Природна стерео-сцена в навушниках (BS2B); авто-обхід при 7.1 Spatial",
+    "Качество лимитера": "Якість лімітера",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Низька затримка (2 мс, Half x2) або студійний True Peak (5 мс, 24 біт)",
+    "Отклик (2 мс)": "Відгук (2 мс)",
+    "True Peak (5 мс)": "True Peak (5 мс)"
   },
   "de": {
     "Основные": "Allgemein",
@@ -894,7 +906,13 @@
     "Удалить": "Löschen",
     "Улучшения": "Verbesserungen",
     "Чип": "Chip",
-    "Шумовой порог": "Noise Gate"
+    "Шумовой порог": "Noise Gate",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Luftige Höhen und Klarheit (5,5–16 kHz) per latenzfreiem Calf Exciter",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Natürliche Kopfhörer-Stereobühne (BS2B); bei 7.1 Spatial automatisch umgangen",
+    "Качество лимитера": "Limiter-Qualität",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Niedrige Latenz (2 ms, Half x2) oder Studio-True-Peak (5 ms, 24 Bit)",
+    "Отклик (2 мс)": "Reaktion (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "zh_CN": {
     "Основные": "常规",
@@ -1193,7 +1211,13 @@
     "Удалить": "删除",
     "Улучшения": "音效增强",
     "Чип": "芯片",
-    "Шумовой порог": "噪声门"
+    "Шумовой порог": "噪声门",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "通过零延迟 Calf Exciter 增强高频 (5.5–16 kHz) 通透度与清晰度",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "自然的耳机立体声声场 (BS2B)；开启 7.1 Spatial 时自动旁路",
+    "Качество лимитера": "限制器质量",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "低延迟 (2 ms, Half x2) 或录音室 True Peak (5 ms, 24 位)",
+    "Отклик (2 мс)": "低延迟 (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "es": {
     "Основные": "General",
@@ -1492,7 +1516,13 @@
     "Удалить": "Eliminar",
     "Улучшения": "Mejoras",
     "Чип": "Chip",
-    "Шумовой порог": "Puerta de ruido"
+    "Шумовой порог": "Puerta de ruido",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Brillo y claridad en agudos (5,5–16 kHz) con Calf Exciter sin latencia",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Escena estéreo natural en auriculares (BS2B); omitido automáticamente en 7.1 Spatial",
+    "Качество лимитера": "Calidad del limitador",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Baja latencia (2 ms, Half x2) o True Peak de estudio (5 ms, 24 bits)",
+    "Отклик (2 мс)": "Baja latencia (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "pt_BR": {
     "Основные": "Geral",
@@ -1791,7 +1821,13 @@
     "Удалить": "Excluir",
     "Улучшения": "Melhorias",
     "Чип": "Chip",
-    "Шумовой порог": "Noise Gate"
+    "Шумовой порог": "Noise Gate",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Brilho e clareza nos agudos (5,5–16 kHz) via Calf Exciter sem latência",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Palco estéreo natural nos fones (BS2B); desativado automaticamente em 7.1 Spatial",
+    "Качество лимитера": "Qualidade do limitador",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Baixa latência (2 ms, Half x2) ou True Peak de estúdio (5 ms, 24 bits)",
+    "Отклик (2 мс)": "Baixa latência (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "pl": {
     "Основные": "Ogólne",
@@ -2090,7 +2126,13 @@
     "Удалить": "Usuń",
     "Улучшения": "Ulepszenia",
     "Чип": "Chip",
-    "Шумовой порог": "Bramka szumów"
+    "Шумовой порог": "Bramka szumów",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Powietrze i klarowność wysokich tonów (5,5–16 kHz) przez Calf Exciter bez opóźnień",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Naturalna scena stereo w słuchawkach (BS2B); auto-obejście przy 7.1 Spatial",
+    "Качество лимитера": "Jakość limitera",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Niskie opóźnienie (2 ms, Half x2) lub studyjny True Peak (5 ms, 24 bit)",
+    "Отклик (2 мс)": "Niskie (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "fr": {
     "Основные": "Général",
@@ -2389,7 +2431,13 @@
     "Удалить": "Supprimer",
     "Улучшения": "Améliorations",
     "Чип": "Puce",
-    "Шумовой порог": "Seuil de bruit"
+    "Шумовой порог": "Seuil de bruit",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Brillance et clarté des aigus (5,5–16 kHz) via Calf Exciter sans latence",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Scène stéréo naturelle au casque (BS2B) ; contourné en 7.1 Spatial",
+    "Качество лимитера": "Qualité du limiteur",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Faible latence (2 ms, Half x2) ou True Peak studio (5 ms, 24 bits)",
+    "Отклик (2 мс)": "Réactif (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "ja": {
     "Основные": "一般",
@@ -2688,7 +2736,13 @@
     "Удалить": "削除",
     "Улучшения": "拡張機能",
     "Чип": "チップ",
-    "Шумовой порог": "ノイズゲート"
+    "Шумовой порог": "ノイズゲート",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "遅延ゼロの Calf Exciter による高域 (5.5–16 kHz) の明瞭さと抜け",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "自然なヘッドホンステレオ定位 (BS2B)。7.1 Spatial 有効時は自動バイパス",
+    "Качество лимитера": "リミッター品質",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "低遅延 (2 ms, Half x2) またはスタジオ True Peak (5 ms, 24-bit)",
+    "Отклик (2 мс)": "低遅延 (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "ko": {
     "Основные": "일반",
@@ -2987,7 +3041,13 @@
     "Удалить": "삭제",
     "Улучшения": "향상 기능",
     "Чип": "칩",
-    "Шумовой порог": "노이즈 게이트"
+    "Шумовой порог": "노이즈 게이트",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "지연 없는 Calf Exciter로 고음역(5.5–16 kHz)의 선명함과 공기감 강화",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "자연스러운 헤드폰 스테레오 정위감(BS2B); 7.1 Spatial 활성 시 자동 우회",
+    "Качество лимитера": "리미터 품질",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "저지연(2 ms, Half x2) 또는 스튜디오 True Peak(5 ms, 24비트)",
+    "Отклик (2 мс)": "저지연 (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   },
   "tr": {
     "Основные": "Genel",
@@ -3286,6 +3346,12 @@
     "Удалить": "Sil",
     "Улучшения": "Geliştirmeler",
     "Чип": "Çip",
-    "Шумовой порог": "Gürültü kapısı"
+    "Шумовой порог": "Gürültü kapısı",
+    "Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки": "Gecikmesiz Calf Exciter ile tizlerde (5,5–16 kHz) berraklık ve parlaklık",
+    "Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial": "Doğal kulaklık stereo sahnesi (BS2B); 7.1 Spatial açıkken otomatik atlanır",
+    "Качество лимитера": "Sınırlayıcı kalitesi",
+    "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Düşük gecikme (2 ms, Half x2) veya stüdyo True Peak (5 ms, 24 bit)",
+    "Отклик (2 мс)": "Düşük gecikme (2 ms)",
+    "True Peak (5 мс)": "True Peak (5 ms)"
   }
 }

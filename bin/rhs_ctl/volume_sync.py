@@ -47,8 +47,11 @@ from .spatial import (
 from .storage import (
     get_active_preset_name,
     get_dms_plugin_settings,
+    load_air_clarity,
     load_audio_target,
     load_bass_boost,
+    load_crossfeed,
+    load_dsp_quality,
     load_eq_mode,
     load_language,
     load_mic_profiles,
@@ -142,6 +145,9 @@ def _populate_software_and_eq_status(status, caps):
     status["profiles"] = list(load_profiles().keys())
     status["bass_boost"], status["voice_clarity"], status["sound_normalization"] = (
         load_bass_boost(), load_voice_clarity(), load_sound_normalization(),
+    )
+    status["air_clarity"], status["crossfeed"], status["dsp_quality"] = (
+        load_air_clarity(), load_crossfeed(), load_dsp_quality(),
     )
     eq_mode_info = load_eq_mode()
     status["eq_mode"] = eq_mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"

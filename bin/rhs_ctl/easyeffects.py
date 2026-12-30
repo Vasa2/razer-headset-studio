@@ -416,6 +416,17 @@ def make_exciter_preset(amount=1.5, harmonics=3.0, scope=5500.0, ceil_freq=16000
     }
 
 
+def make_crossfeed_preset(fcut=700.0, feed=4.5):
+    """Build a zero-latency EasyEffects 8.x BS2B Crossfeed block for natural stereo imaging."""
+    return {
+        "bypass": False,
+        "fcut": float(fcut),
+        "feed": float(feed),
+        "input-gain": 0.0,
+        "output-gain": 0.0,
+    }
+
+
 def is_easyeffects_pipeline_alive():
     """Verify EasyEffects SOE nodes exist and easyeffects_sink feeds into ee_soe_*."""
     try:

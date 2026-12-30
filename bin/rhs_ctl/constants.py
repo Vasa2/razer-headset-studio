@@ -194,6 +194,9 @@ SW_PROFILES_FILE = os.path.join(CONFIG_DIR, "software_eq_profiles.json")
 BASS_BOOST_FILE = os.path.join(CONFIG_DIR, "bass_boost.json")
 VOICE_CLARITY_FILE = os.path.join(CONFIG_DIR, "voice_clarity.json")
 SOUND_NORM_FILE = os.path.join(CONFIG_DIR, "sound_normalization.json")
+AIR_CLARITY_FILE = os.path.join(CONFIG_DIR, "air_clarity.json")
+CROSSFEED_FILE = os.path.join(CONFIG_DIR, "crossfeed.json")
+DSP_QUALITY_FILE = os.path.join(CONFIG_DIR, "dsp_quality.json")
 SIDETONE_FILE = os.path.join(CONFIG_DIR, "sidetone.json")
 MIC_SETTINGS_FILE = os.path.join(CONFIG_DIR, "mic_settings.json")
 MIC_PROFILES_FILE = os.path.join(CONFIG_DIR, "mic_eq_profiles.json")
@@ -251,6 +254,13 @@ SPATIAL_PROFILES = {
         "file": "sbx100.wav",
         "gain": 1.113,
         "desc": "Максимальное расширение виртуальной комнаты Sound BlasterX Surround",
+    },
+    "sbx33": {
+        "id": "sbx33",
+        "name": "Sound BlasterX (Сбалансированный)",
+        "file": "sbx33.wav",
+        "gain": 1.063,
+        "desc": "Чистый и сбалансированный профиль Sound BlasterX 33% с меньшими фазовыми искажениями",
     },
     "cmss": {
         "id": "cmss",

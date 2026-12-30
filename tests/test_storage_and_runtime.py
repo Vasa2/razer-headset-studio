@@ -118,6 +118,8 @@ class StorageAndRuntimeTests(unittest.TestCase):
                 f.write("filename = \"@USER_HOME@/.config/blackshark/hrir/active.wav\"\n")
             with open(os.path.join(fake_assets, "hrir", "atmos.wav"), "wb") as f:
                 f.write(b"RIFF")
+            with open(os.path.join(fake_assets, "hrir", "oal_dflt.wav"), "wb") as f:
+                f.write(b"UNUSED")
 
             systemd_dir = os.path.join(fake_home, ".config", "systemd", "user")
             os.makedirs(systemd_dir, exist_ok=True)
@@ -151,6 +153,8 @@ class StorageAndRuntimeTests(unittest.TestCase):
                 f'filename = "{fake_home}/.config/blackshark/hrir/active.wav"\n',
             )
             self.assertTrue(os.path.islink(os.path.join(fake_home, ".local", "bin", "rhs-ctl")))
+            self.assertTrue(os.path.exists(os.path.join(fake_hrir, "atmos.wav")))
+            self.assertFalse(os.path.exists(os.path.join(fake_hrir, "oal_dflt.wav")))
 
     def test_patch_spatial_conf_home_supports_var_home_and_root(self):
         with tempfile.TemporaryDirectory() as tmp:

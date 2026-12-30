@@ -28,6 +28,7 @@ from .easyeffects import (
     get_ee_env,
     get_freshest_ee_eq,
     make_compressor_preset,
+    make_crossfeed_preset,
     make_eq_band,
     make_eq_channel_bands,
     make_exciter_preset,
@@ -38,16 +39,23 @@ from .storage import (
     atomic_write_json,
     file_lock,
     get_active_preset_name,
+    load_air_clarity,
     load_bass_boost,
+    load_crossfeed,
+    load_dsp_quality,
     load_eq_mode,
     load_profiles,
     load_software_profiles,
     load_sound_normalization,
+    load_spatial_state,
     load_user_profiles,
     load_user_software_profiles,
     load_voice_clarity,
     remove_from_dms_preset_list,
+    save_air_clarity,
     save_bass_boost,
+    save_crossfeed,
+    save_dsp_quality,
     save_eq_mode,
     save_sound_normalization,
     save_user_profiles,
@@ -314,7 +322,11 @@ def _append_enhancements(preset_data, plugins_order, bb, vc, vc_peak, sn):
             "input-gain": 0.0, "output-gain": 0.0, "scope": 100.0, "listen": False,
         }
         plugins_order.append("bass_enhancer")
-    if vc.get("enabled", False):
+    air = load_air_clarity()
+    if air.get("enabled", False):
+        preset_data["exciter"] = make_exciter_preset(amount=round(max(1.0, min(15.0, float(air.get("level", 3)))), 1), harmonics=3.5, scope=5500.0, ceil_freq=16000.0, blend=2.0)
+        plugins_order.append("exciter")
+    elif vc.get("enabled", False):
         preset_data["exciter"] = make_exciter_preset(amount=min(4.0, max(0.5, vc_peak * 0.25)), harmonics=3.0, scope=5500.0, ceil_freq=16000.0, blend=2.0)
         plugins_order.append("exciter")
     if sn.get("enabled", False):
@@ -327,6 +339,9 @@ def _append_enhancements(preset_data, plugins_order, bb, vc, vc_peak, sn):
         }
         preset_data["compressor"] = make_compressor_preset(threshold=-18.0, ratio=2.2 + sn_lvl * 0.12, attack=4.0, release=140.0, knee=-6.0, makeup=0.0, hpf_mode="12 dB/oct", hpf_freq=100.0)
         plugins_order.extend(["autogain", "compressor"])
+    if load_crossfeed().get("enabled", False) and not load_spatial_state().get("enabled", False):
+        preset_data["crossfeed"] = make_crossfeed_preset(fcut=700.0, feed=4.5)
+        plugins_order.append("crossfeed")
 
 
 def _build_output_preset_data():
@@ -348,7 +363,10 @@ def _build_output_preset_data():
         plugins_order.append("equalizer")
     _append_enhancements(preset_data, plugins_order, bb, vc, vc_peak, sn)
     if plugins_order:
-        preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+        if load_dsp_quality() == "hifi":
+            preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=5.0, release=10.0, lookahead=5.0, oversampling="True Peak/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+        else:
+            preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
         preset_data["plugins_order"] = plugins_order + ["limiter"]
     else:
         preset_data["plugins_order"] = []
@@ -808,3 +826,25 @@ def cmd_sound_normalization(action, level_str=None):
         normalizer=normalize_sound_norm_level,
         resync_hw=False,
     )
+
+
+def cmd_air_clarity(action, level_str=None):
+    _cmd_enhancement(None, load_air_clarity, save_air_clarity, "Air Clarity", action, level_str, resync_hw=False)
+
+
+def cmd_crossfeed(action):
+    state, toggled = load_crossfeed(), parse_toggle_action(action)
+    if toggled is not None:
+        state["enabled"] = toggled
+    save_crossfeed(state)
+    apply_output_dsp()
+    print(f"OK: Crossfeed {'enabled' if state['enabled'] else 'disabled'}")
+
+
+def cmd_dsp_quality(mode=None):
+    if mode is None or not str(mode).strip():
+        print(load_dsp_quality())
+        return
+    clean = save_dsp_quality(mode)
+    apply_output_dsp()
+    print(f"OK: DSP quality set to '{clean}'")

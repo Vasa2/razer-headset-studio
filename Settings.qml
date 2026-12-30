@@ -1104,15 +1104,18 @@ PluginSettings {
     function autoComputePreamp() {
         var maxG = 0.0;
         var pBands = editingSoftwareParametricBands || [];
-        if (pBands.length > 0) {
-            for (var s = 0; s <= 160; s++) {
-                var freq = 20.0 * Math.pow(1000.0, s / 160.0);
-                var db = _evalParametricDbAtFreq(pBands, freq);
-                if (db > maxG) maxG = db;
-            }
-        } else {
+        var evalBands = pBands;
+        if (evalBands.length === 0) {
             var gBands = editingSoftwareBands || [];
-            for (var j = 0; j < gBands.length; j++) if (Number(gBands[j]) > maxG) maxG = Number(gBands[j]);
+            evalBands = [];
+            for (var j = 0; j < Math.min(gBands.length, _stdParamFreqs.length); j++) {
+                evalBands.push({ frequency: _stdParamFreqs[j], gain: Number(gBands[j] || 0.0), q: 1.4, type: "Bell", mute: false });
+            }
+        }
+        for (var s = 0; s <= 160; s++) {
+            var freq = 20.0 * Math.pow(1000.0, s / 160.0);
+            var db = _evalParametricDbAtFreq(evalBands, freq);
+            if (db > maxG) maxG = db;
         }
         // Leave 0.5 dB safety headroom above summed biquad peak
         editingSoftwarePreamp = maxG > 0.0 ? Math.max(-24.0, -Math.ceil((maxG + 0.5) * 10.0) / 10.0) : 0.0;

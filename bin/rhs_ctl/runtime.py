@@ -65,10 +65,12 @@ def _copy_if_bytes_differ(src, dst):
 def _sync_hrir_and_udev(home_dir):
     src_hrir = os.path.join(PLUGIN_ASSETS_DIR, "hrir")
     if os.path.isdir(src_hrir):
-        for fname in os.listdir(src_hrir):
-            if fname.endswith(".wav"):
+        bundled = {meta["file"] for meta in SPATIAL_PROFILES.values()}
+        for fname in sorted(bundled):
+            src_wav = os.path.join(src_hrir, fname)
+            if os.path.exists(src_wav):
                 try:
-                    _copy_if_bytes_differ(os.path.join(src_hrir, fname), os.path.join(HRIR_DIR, fname))
+                    _copy_if_bytes_differ(src_wav, os.path.join(HRIR_DIR, fname))
                 except Exception:
                     pass
     sp_src = os.path.join(PLUGIN_ASSETS_DIR, "spatial-7.1.conf")

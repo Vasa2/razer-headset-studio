@@ -26,7 +26,7 @@ from .runtime import (
     generate_default_channel_test_wav,
     patch_spatial_conf_home,
 )
-from .storage import atomic_write_text, load_spatial_state, read_text_safe, save_spatial_state
+from .storage import atomic_write_text, load_crossfeed, load_spatial_state, read_text_safe, save_spatial_state
 
 
 def get_current_default_sink():
@@ -377,6 +377,9 @@ def _spatial_enable(state):
     ensure_volume_sync_service_running()
     state["enabled"] = True
     save_spatial_state(state)
+    if load_crossfeed().get("enabled", False):
+        from .eq import apply_output_dsp
+        apply_output_dsp()
     print(f"OK: Razer Spatial Audio (7.1 Surround) enabled [Profile: {SPATIAL_PROFILES.get(prof_id, {}).get('name', prof_id)}]")
 
 
@@ -394,6 +397,9 @@ def _spatial_disable(state):
     ensure_volume_sync_service_running()
     state["enabled"] = False
     save_spatial_state(state)
+    if load_crossfeed().get("enabled", False):
+        from .eq import apply_output_dsp
+        apply_output_dsp()
     print(f"OK: Razer Spatial Audio (7.1 Surround) disabled [Default sink restored to: {fallback}]")
 
 
@@ -403,7 +409,7 @@ def cmd_spatial(action, profile_arg=None):
     if act in ("profile", "preset"):
         if profile_arg:
             return cmd_spatial_profile(profile_arg)
-        print("Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)", file=sys.stderr)
+        print("Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)", file=sys.stderr)
         sys.exit(1)
     if act == "test":
         return cmd_spatial_test()

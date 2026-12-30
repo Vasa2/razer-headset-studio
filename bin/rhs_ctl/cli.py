@@ -9,7 +9,10 @@ from .devices import cmd_list_audio_devices, cmd_probe_hid, detect_blackshark_de
 from .distro import cmd_doctor
 from .easyeffects import cmd_open_easyeffects
 from .eq import (
+    cmd_air_clarity,
     cmd_bass_boost,
+    cmd_crossfeed,
+    cmd_dsp_quality,
     cmd_eq_custom,
     cmd_eq_delete,
     cmd_eq_import,
@@ -116,8 +119,11 @@ Commands:
   bass-boost <on|off|set> [lvl] Toggle Bass Boost (+1 to +15 dB)
   voice-clarity <on|off|set> [lvl] Toggle Voice Clarity (+1 to +15 dB)
   sound-normalization <on|off|set> [lvl] Toggle Sound Normalization (+1 to +15 dB)
+  air-clarity <on|off|set> [lvl] Toggle high-frequency Exciter clarity (1-15 dB)
+  crossfeed <on|off>       Toggle BS2B stereo crossfeed (auto-bypassed in 7.1)
+  dsp-quality [low-latency|hifi] Query or set limiter quality (Half x2 vs True Peak/24 bit)
   spatial <on|off|toggle|status> Toggle or query 7.1 Virtual Surround (PipeWire HeSuVi)
-  spatial-profile <profile>Set spatial HRIR profile (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)
+  spatial-profile <profile>Set spatial HRIR profile (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)
   spatial-test             Play 7.1 surround sound 8-channel directional test
   volume-sync              Run bidirectional volume & mute synchronization daemon
   language [code]          Get or set UI language (auto, en, ru, zh_CN, de, es, pt_BR, pl, fr, uk, ja, ko, tr)
@@ -172,7 +178,10 @@ def _build_no_hid_dispatch(args, opt1, opt2):
         ("mic-eq-import-dialog",): (0, None, cmd_mic_eq_import_dialog),
         ("mic-eq-sync-ee", "mic-eq-sync"): (0, None, lambda: cmd_mic_eq_sync_from_ee(opt1)),
         ("spatial", "spatial-audio", "surround", "7.1"): (0, None, lambda: cmd_spatial(opt1 or "status", profile_arg=opt2)),
-        ("spatial-profile", "spatial-preset"): (3, "Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, cmss, waves, sonic)", lambda: cmd_spatial_profile(args[2])),
+        ("spatial-profile", "spatial-preset"): (3, "Error: profile name required (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)", lambda: cmd_spatial_profile(args[2])),
+        ("air-clarity", "exciter", "air"): (3, "Error: action required (on, off, set)", lambda: cmd_air_clarity(args[2], opt2)),
+        ("crossfeed", "bs2b"): (3, "Error: state required (on|off)", lambda: cmd_crossfeed(args[2])),
+        ("dsp-quality", "quality", "limiter-mode"): (0, None, lambda: cmd_dsp_quality(opt1)),
         ("spatial-test", "spatial-channel-test"): (0, None, cmd_spatial_test),
         ("volume-sync", "sync-volume"): (0, None, cmd_volume_sync),
         ("language", "lang"): (0, None, lambda: cmd_language(opt1)),

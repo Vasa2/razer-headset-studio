@@ -29,6 +29,7 @@ Column {
         property string sliderCmd: ""
         property string sliderCmdSub: "set"
         property var levelNormalizer: null
+        property var badgeFormatter: null
 
         property alias toggleItem: featureToggle
         property alias sliderItem: featureSlider
@@ -95,7 +96,7 @@ Column {
                     StyledText {
                         id: levelBadgeText
                         anchors.centerIn: parent
-                        text: Math.round(featureSlider.value) + card.sliderUnit
+                        text: card.badgeFormatter ? card.badgeFormatter(featureSlider.value) : (Math.round(featureSlider.value) + card.sliderUnit)
                         font.pixelSize: Theme.fontSizeXSmall
                         font.weight: Font.Medium
                         color: Theme.onPrimaryContainer
@@ -458,6 +459,89 @@ Column {
         sliderIcon: "compress"
         sliderCmd: "sound-normalization"
         levelNormalizer: root.normalizeSoundNormLevel
+        badgeFormatter: function(v) { return (-23 + Math.round(v)) + " LUFS"; }
+    }
+
+    DspFeatureCard {
+        id: airClarityCard
+        root: tabAudio.root
+        settingKey: "airClarityEnabled"
+        defaultEnabled: false
+        title: "Air Clarity"
+        description: root.tr("Воздушный блеск и чёткость ВЧ (5.5–16 кГц) через Calf Exciter без лишней задержки")
+        toggleCmd: "air-clarity"
+        hasSlider: true
+        sliderSettingKey: "airClarityLevel"
+        defaultLevel: 3
+        sliderMin: 1
+        sliderMax: 15
+        sliderUnit: root.tr(" дБ")
+        sliderIcon: "auto_awesome"
+        sliderCmd: "air-clarity"
+    }
+
+    DspFeatureCard {
+        id: crossfeedCard
+        root: tabAudio.root
+        settingKey: "crossfeedEnabled"
+        defaultEnabled: false
+        title: "Crossfeed"
+        description: root.tr("Естественная стерео-сцена в наушниках (BS2B); авто-обход при 7.1 Spatial")
+        toggleCmd: "crossfeed"
+    }
+
+    Rectangle {
+        id: dspQualityCard
+        property string value: root.loadValue("dspQuality", "low-latency")
+        width: parent.width
+        implicitHeight: dspQualityCol.implicitHeight + Theme.spacingM * 2
+        height: implicitHeight
+        radius: Theme.cornerRadius
+        color: Theme.surfaceContainer
+        border.width: 1
+        border.color: value === "hifi" ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35) : Theme.outlineVariant
+        function loadValue() { value = root.loadValue("dspQuality", "low-latency"); }
+        Column {
+            id: dspQualityCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spacingM
+            spacing: Theme.spacingS
+            Column {
+                width: parent.width
+                spacing: 2
+                StyledText { text: root.tr("Качество лимитера"); font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Medium; color: Theme.surfaceText }
+                StyledText { text: root.tr("Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText; width: parent.width; wrapMode: Text.WordWrap }
+            }
+            Row {
+                spacing: Theme.spacingS
+                DButton {
+                    text: root.tr("Отклик (2 мс)")
+                    iconName: "bolt"
+                    variant: dspQualityCard.value !== "hifi" ? "filled" : "tonal"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: {
+                        dspQualityCard.value = "low-latency";
+                        if (root.isSyncingFromDisk) return;
+                        Quickshell.execDetached([root.ctlBin, "dsp-quality", "low-latency"]);
+                        root.saveSetting("dspQuality", "low-latency");
+                    }
+                }
+                DButton {
+                    text: root.tr("True Peak (5 мс)")
+                    iconName: "graphic_eq"
+                    variant: dspQualityCard.value === "hifi" ? "filled" : "tonal"
+                    buttonHeight: Theme.buttonHeightXS
+                    onClicked: {
+                        dspQualityCard.value = "hifi";
+                        if (root.isSyncingFromDisk) return;
+                        Quickshell.execDetached([root.ctlBin, "dsp-quality", "hifi"]);
+                        root.saveSetting("dspQuality", "hifi");
+                    }
+                }
+            }
+        }
     }
 
     // --- 4. 7.1 Virtual Surround / Spatial Audio ---
@@ -479,6 +563,7 @@ Column {
             { id: "atmos",     label: "Dolby Atmos" },
             { id: "dtshx",     label: "DTS Headphone:X" },
             { id: "sbx100",    label: "Sound BlasterX" },
+            { id: "sbx33",     label: "Sound BlasterX 33%" },
             { id: "cmss",      label: "Creative CMSS-3D" },
             { id: "waves",     label: "Waves Nx" },
             { id: "sonic",     label: "Windows Sonic" }

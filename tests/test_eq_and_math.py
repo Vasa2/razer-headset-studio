@@ -143,13 +143,19 @@ class EqParserAndMathTests(unittest.TestCase):
             mock.patch.object(eq, "load_bass_boost", return_value={"enabled": True, "level": 8}),
             mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": True, "level": 15}),
             mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": True, "level": 15}),
+            mock.patch.object(eq, "load_air_clarity", return_value={"enabled": False, "level": 3}),
+            mock.patch.object(eq, "load_crossfeed", return_value={"enabled": True}),
+            mock.patch.object(eq, "load_spatial_state", return_value={"enabled": False, "profile": "razer_thx"}),
+            mock.patch.object(eq, "load_dsp_quality", return_value="low-latency"),
             mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Flat (0 dB)"}),
             mock.patch.object(eq, "load_software_profiles", return_value={"Flat (0 dB)": [0.0] * 10}),
             mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
         ):
             out = eq._build_output_preset_data()
 
-        self.assertEqual(out["plugins_order"], ["equalizer", "bass_enhancer", "exciter", "autogain", "compressor", "limiter"])
+        self.assertEqual(out["plugins_order"], ["equalizer", "bass_enhancer", "exciter", "autogain", "compressor", "crossfeed", "limiter"])
+        self.assertEqual(out["crossfeed"]["fcut"], 700.0)
+        self.assertEqual(out["crossfeed"]["feed"], 4.5)
         self.assertEqual(out["equalizer"]["left"]["band6"]["gain"], 15.0)
         self.assertLess(out["equalizer"]["left"]["band5"]["gain"], out["equalizer"]["left"]["band7"]["gain"])
         self.assertLess(out["equalizer"]["input-gain"], 0.0)
@@ -175,11 +181,33 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertEqual(out["limiter"]["release"], 4.0)
         self.assertEqual(out["limiter"]["oversampling"], "Half x2/24 bit")
 
+        # Standalone Air Clarity (1:1 dB), crossfeed auto-bypass in 7.1 Spatial, and Hi-Fi True Peak limiter
+        with (
+            mock.patch.object(eq, "load_bass_boost", return_value={"enabled": False, "level": 4}),
+            mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": True, "level": 4}),
+            mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": False, "level": 8}),
+            mock.patch.object(eq, "load_air_clarity", return_value={"enabled": True, "level": 9}),
+            mock.patch.object(eq, "load_crossfeed", return_value={"enabled": True}),
+            mock.patch.object(eq, "load_spatial_state", return_value={"enabled": True, "profile": "sbx33"}),
+            mock.patch.object(eq, "load_dsp_quality", return_value="hifi"),
+            mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Flat (0 dB)"}),
+            mock.patch.object(eq, "load_software_profiles", return_value={"Flat (0 dB)": [0.0] * 10}),
+            mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
+        ):
+            hifi = eq._build_output_preset_data()
+        self.assertEqual(hifi["exciter"]["amount"], 9.0)
+        self.assertNotIn("crossfeed", hifi["plugins_order"])
+        self.assertEqual(hifi["limiter"]["oversampling"], "True Peak/24 bit")
+        self.assertEqual(hifi["limiter"]["lookahead"], 5.0)
+        self.assertEqual(hifi["limiter"]["release"], 10.0)
+
         # Pure hardware DSP mode with all software enhancements disabled bypasses limiter for 0 ms latency
         with (
             mock.patch.object(eq, "load_bass_boost", return_value={"enabled": False, "level": 4}),
             mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": False, "level": 4}),
             mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": False, "level": 8}),
+            mock.patch.object(eq, "load_air_clarity", return_value={"enabled": False, "level": 3}),
+            mock.patch.object(eq, "load_crossfeed", return_value={"enabled": False}),
             mock.patch.object(eq, "load_eq_mode", return_value={"mode": "hardware", "software_preset": "Flat (0 dB)"}),
             mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
         ):
