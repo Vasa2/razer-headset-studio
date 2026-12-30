@@ -190,6 +190,7 @@ class EqParserAndMathTests(unittest.TestCase):
             mock.patch.object(eq, "load_crossfeed", return_value={"enabled": True}),
             mock.patch.object(eq, "load_spatial_state", return_value={"enabled": True, "profile": "sbx33"}),
             mock.patch.object(eq, "load_dsp_quality", return_value="hifi"),
+            mock.patch.object(eq, "load_pre_limiter_boost", return_value={"level": 4}),
             mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Flat (0 dB)"}),
             mock.patch.object(eq, "load_software_profiles", return_value={"Flat (0 dB)": [0.0] * 10}),
             mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
@@ -200,6 +201,7 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertEqual(hifi["limiter"]["oversampling"], "True Peak/24 bit")
         self.assertEqual(hifi["limiter"]["lookahead"], 5.0)
         self.assertEqual(hifi["limiter"]["release"], 10.0)
+        self.assertEqual(hifi["limiter"]["input-gain"], 4.0)
 
         # Pure hardware DSP mode with all software enhancements disabled bypasses limiter for 0 ms latency
         with (
@@ -208,11 +210,27 @@ class EqParserAndMathTests(unittest.TestCase):
             mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": False, "level": 8}),
             mock.patch.object(eq, "load_air_clarity", return_value={"enabled": False, "level": 3}),
             mock.patch.object(eq, "load_crossfeed", return_value={"enabled": False}),
+            mock.patch.object(eq, "load_pre_limiter_boost", return_value={"level": 0}),
             mock.patch.object(eq, "load_eq_mode", return_value={"mode": "hardware", "software_preset": "Flat (0 dB)"}),
             mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
         ):
             hw_bypass = eq._build_output_preset_data()
         self.assertEqual(hw_bypass["plugins_order"], [])
+
+        # Non-zero Pre-Limiter Boost keeps limiter active even in hardware DSP mode
+        with (
+            mock.patch.object(eq, "load_bass_boost", return_value={"enabled": False, "level": 4}),
+            mock.patch.object(eq, "load_voice_clarity", return_value={"enabled": False, "level": 4}),
+            mock.patch.object(eq, "load_sound_normalization", return_value={"enabled": False, "level": 8}),
+            mock.patch.object(eq, "load_air_clarity", return_value={"enabled": False, "level": 3}),
+            mock.patch.object(eq, "load_crossfeed", return_value={"enabled": False}),
+            mock.patch.object(eq, "load_pre_limiter_boost", return_value={"level": 3}),
+            mock.patch.object(eq, "load_eq_mode", return_value={"mode": "hardware", "software_preset": "Flat (0 dB)"}),
+            mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
+        ):
+            hw_boost = eq._build_output_preset_data()
+        self.assertEqual(hw_boost["plugins_order"], ["limiter"])
+        self.assertEqual(hw_boost["limiter"]["input-gain"], 3.0)
 
         with (
             mock.patch.object(mic, "load_mic_settings", return_value={"clarity_enabled": True, "gate_enabled": True, "gate_threshold": 40, "norm_enabled": True, "eq_preset": "boost"}),

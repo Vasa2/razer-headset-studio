@@ -21,6 +21,7 @@ from .eq import (
     cmd_eq_preset,
     cmd_eq_reset,
     cmd_eq_save,
+    cmd_pre_limiter_boost,
     cmd_software_eq_custom,
     cmd_software_eq_delete,
     cmd_software_eq_import,
@@ -122,6 +123,7 @@ Commands:
   air-clarity <on|off|set> [lvl] Toggle high-frequency Exciter clarity (1-15 dB)
   crossfeed <on|off>       Toggle BS2B stereo crossfeed (auto-bypassed in 7.1)
   dsp-quality [low-latency|hifi] Query or set limiter quality (Half x2 vs True Peak/24 bit)
+  pre-limiter-boost [0-6]  Set clean gain before limiter (0 to +6 dB)
   spatial <on|off|toggle|status> Toggle or query 7.1 Virtual Surround (PipeWire HeSuVi)
   spatial-profile <profile>Set spatial HRIR profile (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)
   spatial-test             Play 7.1 surround sound 8-channel directional test
@@ -182,6 +184,7 @@ def _build_no_hid_dispatch(args, opt1, opt2):
         ("air-clarity", "exciter", "air"): (3, "Error: action required (on, off, set)", lambda: cmd_air_clarity(args[2], opt2)),
         ("crossfeed", "bs2b"): (3, "Error: state required (on|off)", lambda: cmd_crossfeed(args[2])),
         ("dsp-quality", "quality", "limiter-mode"): (0, None, lambda: cmd_dsp_quality(opt1)),
+        ("pre-limiter-boost", "pre-boost", "makeup-gain"): (0, None, lambda: cmd_pre_limiter_boost(opt1)),
         ("spatial-test", "spatial-channel-test"): (0, None, cmd_spatial_test),
         ("volume-sync", "sync-volume"): (0, None, cmd_volume_sync),
         ("language", "lang"): (0, None, lambda: cmd_language(opt1)),

@@ -29,6 +29,10 @@ class CliAndRoutingTests(unittest.TestCase):
             cli.main(["rhs-ctl", "dsp-quality", "hifi"])
         m_q.assert_called_once_with("hifi")
 
+        with mock.patch.object(cli, "cmd_pre_limiter_boost") as m_plb:
+            cli.main(["rhs-ctl", "pre-limiter-boost", "4"])
+        m_plb.assert_called_once_with("4")
+
     def test_volume_sync_process_subscribe_line_mirrors_virtual_to_hw(self):
         snap = {
             "alsa_output.razer": (60, False),

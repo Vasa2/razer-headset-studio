@@ -56,6 +56,7 @@ from .storage import (
     load_language,
     load_mic_profiles,
     load_mic_settings,
+    load_pre_limiter_boost,
     load_profiles,
     load_sidetone,
     load_software_profiles,
@@ -146,8 +147,8 @@ def _populate_software_and_eq_status(status, caps):
     status["bass_boost"], status["voice_clarity"], status["sound_normalization"] = (
         load_bass_boost(), load_voice_clarity(), load_sound_normalization(),
     )
-    status["air_clarity"], status["crossfeed"], status["dsp_quality"] = (
-        load_air_clarity(), load_crossfeed(), load_dsp_quality(),
+    status["air_clarity"], status["crossfeed"], status["dsp_quality"], status["pre_limiter_boost"] = (
+        load_air_clarity(), load_crossfeed(), load_dsp_quality(), load_pre_limiter_boost(),
     )
     eq_mode_info = load_eq_mode()
     status["eq_mode"] = eq_mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"

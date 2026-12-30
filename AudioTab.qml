@@ -544,6 +544,72 @@ Column {
         }
     }
 
+    Rectangle {
+        id: preLimiterBoostCard
+        width: parent.width
+        implicitHeight: preBoostCol.implicitHeight + Theme.spacingM * 2
+        height: implicitHeight
+        radius: Theme.cornerRadius
+        color: Theme.surfaceContainer
+        border.width: 1
+        border.color: preBoostSlider.value > 0 ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35) : Theme.outlineVariant
+        function loadValue() { preBoostSlider.value = root.loadValue("preLimiterBoostLevel", 0); }
+        Column {
+            id: preBoostCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.spacingM
+            spacing: Theme.spacingS
+            Row {
+                width: parent.width
+                spacing: Theme.spacingS
+                Column {
+                    width: parent.width - preBoostBadge.width - Theme.spacingS
+                    spacing: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    StyledText { text: "Pre-Limiter Boost"; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Medium; color: Theme.surfaceText }
+                    StyledText { text: root.tr("Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText; width: parent.width; wrapMode: Text.WordWrap }
+                }
+                Rectangle {
+                    id: preBoostBadge
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 22
+                    width: preBoostBadgeText.implicitWidth + 12
+                    radius: 11
+                    color: preBoostSlider.value > 0 ? Theme.primaryContainer : Theme.surfaceContainerHigh
+                    StyledText {
+                        id: preBoostBadgeText
+                        anchors.centerIn: parent
+                        text: (Math.round(preBoostSlider.value) > 0 ? "+" : "") + Math.round(preBoostSlider.value) + root.tr(" дБ")
+                        font.pixelSize: Theme.fontSizeXSmall
+                        font.weight: Font.Medium
+                        color: preBoostSlider.value > 0 ? Theme.onPrimaryContainer : Theme.surfaceVariantText
+                    }
+                }
+            }
+            DSlider {
+                id: preBoostSlider
+                width: parent.width
+                minimum: 0
+                maximum: 6
+                unit: root.tr(" дБ")
+                startIcon: "volume_up"
+                wheelEnabled: false
+                upDownKeysStep: false
+                value: root.loadValue("preLimiterBoostLevel", 0)
+                function loadValue() { value = root.loadValue("preLimiterBoostLevel", 0); }
+                onSliderValueChanged: newValue => {
+                    value = newValue;
+                    if (root.isSyncingFromDisk) return;
+                    var rounded = Math.round(newValue);
+                    Quickshell.execDetached([root.ctlBin, "pre-limiter-boost", String(rounded)]);
+                    root.saveSetting("preLimiterBoostLevel", rounded);
+                }
+            }
+        }
+    }
+
     // --- 4. 7.1 Virtual Surround / Spatial Audio ---
     Rectangle {
         id: spatialAudioCard

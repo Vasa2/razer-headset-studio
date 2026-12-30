@@ -302,7 +302,8 @@
     "Качество лимитера": "Limiter Quality",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Low latency (2 ms, Half x2) or studio True Peak (5 ms, 24-bit)",
     "Отклик (2 мс)": "Low Latency (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Clean boost before the True Peak limiter (0..+6 dB) instead of clipping PipeWire >100%"
   },
   "uk": {
     "Основные": "Основні",
@@ -607,7 +608,8 @@
     "Качество лимитера": "Якість лімітера",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Низька затримка (2 мс, Half x2) або студійний True Peak (5 мс, 24 біт)",
     "Отклик (2 мс)": "Відгук (2 мс)",
-    "True Peak (5 мс)": "True Peak (5 мс)"
+    "True Peak (5 мс)": "True Peak (5 мс)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Чисте підсилення перед лімітером True Peak (0..+6 дБ) замість перевантаження PipeWire >100%"
   },
   "de": {
     "Основные": "Allgemein",
@@ -912,7 +914,8 @@
     "Качество лимитера": "Limiter-Qualität",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Niedrige Latenz (2 ms, Half x2) oder Studio-True-Peak (5 ms, 24 Bit)",
     "Отклик (2 мс)": "Reaktion (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Saubere Verstärkung vor dem True-Peak-Limiter (0..+6 dB) statt Clipping bei PipeWire >100%"
   },
   "zh_CN": {
     "Основные": "常规",
@@ -1217,7 +1220,8 @@
     "Качество лимитера": "限制器质量",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "低延迟 (2 ms, Half x2) 或录音室 True Peak (5 ms, 24 位)",
     "Отклик (2 мс)": "低延迟 (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "在 True Peak 限制器前提供纯净增益 (0..+6 dB)，避免 PipeWire 超过 100% 削波"
   },
   "es": {
     "Основные": "General",
@@ -1522,7 +1526,8 @@
     "Качество лимитера": "Calidad del limitador",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Baja latencia (2 ms, Half x2) o True Peak de estudio (5 ms, 24 bits)",
     "Отклик (2 мс)": "Baja latencia (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Ganancia limpia antes del limitador True Peak (0..+6 dB) en lugar de saturar PipeWire >100%"
   },
   "pt_BR": {
     "Основные": "Geral",
@@ -1827,7 +1832,8 @@
     "Качество лимитера": "Qualidade do limitador",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Baixa latência (2 ms, Half x2) ou True Peak de estúdio (5 ms, 24 bits)",
     "Отклик (2 мс)": "Baixa latência (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Ganho limpo antes do limitador True Peak (0..+6 dB) em vez de distorcer PipeWire >100%"
   },
   "pl": {
     "Основные": "Ogólne",
@@ -2132,7 +2138,8 @@
     "Качество лимитера": "Jakość limitera",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Niskie opóźnienie (2 ms, Half x2) lub studyjny True Peak (5 ms, 24 bit)",
     "Отклик (2 мс)": "Niskie (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Czyste wzmocnienie przed limiterem True Peak (0..+6 dB) zamiast przesteru PipeWire >100%"
   },
   "fr": {
     "Основные": "Général",
@@ -2437,7 +2444,8 @@
     "Качество лимитера": "Qualité du limiteur",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Faible latence (2 ms, Half x2) ou True Peak studio (5 ms, 24 bits)",
     "Отклик (2 мс)": "Réactif (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "Gain propre avant le limiteur True Peak (0..+6 dB) au lieu de saturer PipeWire >100%"
   },
   "ja": {
     "Основные": "一般",
@@ -2742,7 +2750,8 @@
     "Качество лимитера": "リミッター品質",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "低遅延 (2 ms, Half x2) またはスタジオ True Peak (5 ms, 24-bit)",
     "Отклик (2 мс)": "低遅延 (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "PipeWire の 100% 超クリッピングを避ける True Peak リミッター前クリーンブースト (0..+6 dB)"
   },
   "ko": {
     "Основные": "일반",
@@ -3047,7 +3056,8 @@
     "Качество лимитера": "리미터 품질",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "저지연(2 ms, Half x2) 또는 스튜디오 True Peak(5 ms, 24비트)",
     "Отклик (2 мс)": "저지연 (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "PipeWire 100% 초과 클리핑 대신 True Peak 리미터 전 클린 부스트(0..+6 dB)"
   },
   "tr": {
     "Основные": "Genel",
@@ -3352,6 +3362,7 @@
     "Качество лимитера": "Sınırlayıcı kalitesi",
     "Низкая задержка (2 мс, Half x2) или студийный True Peak (5 мс, 24 бит)": "Düşük gecikme (2 ms, Half x2) veya stüdyo True Peak (5 ms, 24 bit)",
     "Отклик (2 мс)": "Düşük gecikme (2 ms)",
-    "True Peak (5 мс)": "True Peak (5 ms)"
+    "True Peak (5 мс)": "True Peak (5 ms)",
+    "Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%": "PipeWire >%100 kırpması yerine True Peak sınırlayıcı öncesi temiz kazanç (0..+6 dB)"
   }
 }

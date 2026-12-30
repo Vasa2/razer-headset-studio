@@ -25,6 +25,7 @@ from .constants import (
     MIC_PROFILES_FILE,
     MIC_SETTINGS_FILE,
     PLUGIN_ID,
+    PRE_LIMITER_BOOST_FILE,
     PROFILES_FILE,
     SIDETONE_FILE,
     SOUND_NORM_FILE,
@@ -458,6 +459,15 @@ def save_dsp_quality(mode):
     with file_lock(DSP_QUALITY_FILE):
         atomic_write_text(DSP_QUALITY_FILE, clean)
     return clean
+
+
+def load_pre_limiter_boost():
+    d = _load_json_dict(PRE_LIMITER_BOOST_FILE, {"level": 0})
+    return {"level": _safe_clamped_int(d.get("level", 0), 0, 0, 6)}
+
+
+def save_pre_limiter_boost(state):
+    _save_json_dict(PRE_LIMITER_BOOST_FILE, {"level": _safe_clamped_int(state.get("level", 0), 0, 0, 6)})
 
 
 def _safe_clamped_int(val, default, lo, hi):

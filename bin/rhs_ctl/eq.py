@@ -44,6 +44,7 @@ from .storage import (
     load_crossfeed,
     load_dsp_quality,
     load_eq_mode,
+    load_pre_limiter_boost,
     load_profiles,
     load_software_profiles,
     load_sound_normalization,
@@ -57,6 +58,7 @@ from .storage import (
     save_crossfeed,
     save_dsp_quality,
     save_eq_mode,
+    save_pre_limiter_boost,
     save_sound_normalization,
     save_user_profiles,
     save_user_software_profiles,
@@ -362,11 +364,14 @@ def _build_output_preset_data():
         preset_data["equalizer"] = {"bypass": False, "input-gain": round(-vc_gains[6] * 0.5, 1), "output-gain": 0.0, "mode": "IIR", "num-bands": 10, "left": make_eq_channel_bands(vc_gains), "right": make_eq_channel_bands(vc_gains)}
         plugins_order.append("equalizer")
     _append_enhancements(preset_data, plugins_order, bb, vc, vc_peak, sn)
-    if plugins_order:
+    pl_boost = float(load_pre_limiter_boost().get("level", 0))
+    if plugins_order or pl_boost > 0.0:
         if load_dsp_quality() == "hifi":
-            preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=5.0, release=10.0, lookahead=5.0, oversampling="True Peak/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+            lim = make_limiter_preset(threshold=-1.0, attack=5.0, release=10.0, lookahead=5.0, oversampling="True Peak/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
         else:
-            preset_data["limiter"] = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+            lim = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+        lim["input-gain"] = round(pl_boost, 1)
+        preset_data["limiter"] = lim
         preset_data["plugins_order"] = plugins_order + ["limiter"]
     else:
         preset_data["plugins_order"] = []
@@ -848,3 +853,17 @@ def cmd_dsp_quality(mode=None):
     clean = save_dsp_quality(mode)
     apply_output_dsp()
     print(f"OK: DSP quality set to '{clean}'")
+
+
+def cmd_pre_limiter_boost(val_str=None):
+    if val_str is None or not str(val_str).strip():
+        print(load_pre_limiter_boost()["level"])
+        return
+    try:
+        lvl = max(0, min(6, int(round(float(str(val_str).strip())))))
+    except (ValueError, TypeError):
+        print(f"Error: Invalid pre-limiter boost '{val_str}' (expected integer 0-6)", file=sys.stderr)
+        sys.exit(1)
+    save_pre_limiter_boost({"level": lvl})
+    apply_output_dsp()
+    print(f"OK: Pre-Limiter Boost set to +{lvl} dB")
