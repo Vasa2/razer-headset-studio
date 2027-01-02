@@ -148,6 +148,40 @@ class EasyEffectsAndDistroTests(unittest.TestCase):
             set_vol.assert_called_once_with(spatial.SPATIAL_SINK_NAME, 82)
             set_mute.assert_called_once_with(spatial.SPATIAL_SINK_NAME, False)
 
+    def test_distro_detection_ostree_alpine_gentoo_opensuse(self):
+        cases = [
+            ('ID=bazzite\nID_LIKE=fedora\nVARIANT_ID=bazzite\n', "fedora_ostree", "rpm-ostree"),
+            ('ID=alpine\nPRETTY_NAME="Alpine Linux"\n', "alpine", "doas apk add"),
+            ('ID=gentoo\nPRETTY_NAME="Gentoo Linux"\n', "gentoo", "emerge -av"),
+            ('ID=opensuse-tumbleweed\nPRETTY_NAME="openSUSE Tumbleweed"\n', "opensuse", "zypper install"),
+        ]
+        for osr_text, exp_family, exp_cmd_substr in cases:
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as tf:
+                tf.write(osr_text)
+                tf_path = tf.name
+            try:
+                info = distro.detect_distro_info(tf_path)
+                self.assertEqual(info["family"], exp_family)
+                cmd = distro.build_distro_install_command(info["family"], ["pipewire", "easyeffects"])
+                self.assertIn(exp_cmd_substr, cmd)
+            finally:
+                os.unlink(tf_path)
+
+    def test_match_device_to_target_selects_matching_headset(self):
+        candidates = [
+            {"id": "bs", "series": "blackshark", "name": "Razer BlackShark V2 HS"},
+            {"id": "kr", "series": "kraken", "name": "Razer Kraken Tournament Edition"},
+        ]
+        sinks = [
+            {"name": "alsa_output.usb-Razer_Kraken_TE-00.game", "desc": "Razer Kraken Tournament Edition Game"},
+            {"name": "alsa_output.usb-Razer_BlackShark_V2_HS-00.stereo", "desc": "Razer BlackShark V2 HS"},
+        ]
+        chosen_kr = devices._match_device_to_target(candidates, sinks[0]["name"], sinks)
+        chosen_bs = devices._match_device_to_target(candidates, sinks[1]["name"], sinks)
+        self.assertEqual(chosen_kr["id"], "kr")
+        self.assertEqual(chosen_bs["id"], "bs")
+        self.assertIsNone(devices._match_device_to_target(candidates, "auto", sinks))
+
 
 if __name__ == "__main__":
     unittest.main()

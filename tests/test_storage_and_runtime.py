@@ -172,6 +172,60 @@ class StorageAndRuntimeTests(unittest.TestCase):
             with open(conf, "r", encoding="utf-8") as f:
                 self.assertEqual(f.read(), 'filename = "/var/home/charlie/.config/blackshark/hrir/active.wav"\n')
 
+    def test_export_and_import_config_backup_roundtrip_and_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = os.path.join(tmp, "cfg")
+            os.makedirs(cfg, exist_ok=True)
+            backup_path = os.path.join(tmp, "backup.json")
+            patches = {
+                "CONFIG_DIR": cfg,
+                "ACTIVE_PRESET_FILE": os.path.join(cfg, "active_preset.txt"),
+                "AIR_CLARITY_FILE": os.path.join(cfg, "air_clarity.json"),
+                "AUDIO_TARGET_FILE": os.path.join(cfg, "audio_target.json"),
+                "BASS_BOOST_FILE": os.path.join(cfg, "bass_boost.json"),
+                "CROSSFEED_FILE": os.path.join(cfg, "crossfeed.json"),
+                "DSP_QUALITY_FILE": os.path.join(cfg, "dsp_quality.json"),
+                "EQ_MODE_FILE": os.path.join(cfg, "eq_mode.json"),
+                "LANGUAGE_FILE": os.path.join(cfg, "language.txt"),
+                "MIC_PROFILES_FILE": os.path.join(cfg, "mic_eq_profiles.json"),
+                "MIC_SETTINGS_FILE": os.path.join(cfg, "mic_settings.json"),
+                "PRE_LIMITER_BOOST_FILE": os.path.join(cfg, "pre_limiter_boost.json"),
+                "PROFILES_FILE": os.path.join(cfg, "eq_profiles.json"),
+                "SIDETONE_FILE": os.path.join(cfg, "sidetone.json"),
+                "SW_PROFILES_FILE": os.path.join(cfg, "software_eq_profiles.json"),
+                "SOUND_NORM_FILE": os.path.join(cfg, "sound_normalization.json"),
+                "SPATIAL_FILE": os.path.join(cfg, "spatial.json"),
+                "VOICE_CLARITY_FILE": os.path.join(cfg, "voice_clarity.json"),
+            }
+            with mock.patch.multiple(storage, **patches):
+                storage.atomic_write_json(patches["BASS_BOOST_FILE"], {"enabled": True, "level": 9})
+                storage.atomic_write_text(patches["DSP_QUALITY_FILE"], "hifi")
+                storage.atomic_write_text(patches["LANGUAGE_FILE"], "ru")
+                storage.atomic_write_json(patches["PROFILES_FILE"], {"Custom": [1, 2, 0, 0, 0, 0, 0, 0, 0, 0]})
+
+                exported = storage.export_config_backup(backup_path)
+                self.assertEqual(exported, ["bass_boost.json", "dsp_quality.json", "eq_profiles.json", "language.txt"])
+
+                os.unlink(patches["BASS_BOOST_FILE"])
+                storage.atomic_write_text(patches["DSP_QUALITY_FILE"], "low-latency")
+                restored = storage.import_config_backup(backup_path)
+                self.assertEqual(restored, exported)
+                self.assertEqual(storage.load_json_safe(patches["BASS_BOOST_FILE"]), {"enabled": True, "level": 9})
+                self.assertEqual(storage.read_text_safe(patches["DSP_QUALITY_FILE"]), "hifi")
+
+                bad_cases = [
+                    {"schema": "wrong", "files": {}},
+                    {"schema": "rhs-config-backup", "version": 1, "files": {"../evil.json": {}}},
+                    {"schema": "rhs-config-backup", "version": 1, "files": {"unknown.json": {}}},
+                    {"schema": "rhs-config-backup", "version": 1, "files": {"bass_boost.json": "not-a-dict"}},
+                    {"schema": "rhs-config-backup", "version": 1, "files": {"language.txt": "bad\x00val"}},
+                ]
+                for idx, bad_payload in enumerate(bad_cases):
+                    bad_file = os.path.join(tmp, f"bad_{idx}.json")
+                    storage.atomic_write_json(bad_file, bad_payload)
+                    with self.assertRaises(ValueError):
+                        storage.import_config_backup(bad_file)
+
 
 if __name__ == "__main__":
     unittest.main()

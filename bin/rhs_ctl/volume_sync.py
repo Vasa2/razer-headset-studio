@@ -1,13 +1,18 @@
 """Bidirectional PipeWire volume/mute sync, hotplug routing, sync orchestration, and status query."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 
 from .constants import (
+    ACTIVE_HRIR,
     AUDIO_TARGET_FILE,
+    CONFIG_DIR,
+    HRIR_DIR,
+    SPATIAL_PROFILES,
     SPATIAL_SINK_NAME,
     VALID_LANGUAGES,
     get_software_profile_bands,
@@ -28,6 +33,8 @@ from .hid import cmd_dnd, cmd_led, cmd_sleep, query_register, raw_write_hardware
 from .mic import apply_mic_settings, cmd_sidetone, is_sidetone_loopback_running
 from .runtime import ensure_runtime_environment, ensure_volume_sync_service_running
 from .spatial import (
+    _spatial_disable,
+    _spatial_enable,
     apply_default_sink,
     ensure_spatial_out_linked_to_easyeffects,
     get_current_default_sink,
@@ -41,7 +48,7 @@ from .spatial import (
     list_spatial_profiles,
     set_sink_muted,
     set_sink_volume_percent,
-    cmd_spatial,
+    spatial_conf_needs_gain_update,
     cmd_spatial_profile,
 )
 from .storage import (
@@ -82,17 +89,17 @@ def sync_audio_routing_on_hotplug(hw_sink):
 
         ensure_easyeffects_device_binding(hw_sink, hw_src, on_restarted=_reapply)
 
-        out = subprocess.check_output(["pw-link", "-io"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pw-link", "-io"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         if hw_sink and f"{hw_sink}:playback_FL" in out and "ee_soe_output_level:output_FL" in out:
-            subprocess.run(["pw-link", "ee_soe_output_level:output_FL", f"{hw_sink}:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["pw-link", "ee_soe_output_level:output_FR", f"{hw_sink}:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["pw-link", "ee_soe_output_level:output_FL", f"{hw_sink}:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            subprocess.run(["pw-link", "ee_soe_output_level:output_FR", f"{hw_sink}:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
         if is_spatial_service_running():
             ensure_spatial_out_linked_to_easyeffects()
         if hw_src:
             try:
-                cur_src = subprocess.check_output(["pactl", "get-default-source"], stderr=subprocess.DEVNULL, text=True).strip()
+                cur_src = subprocess.check_output(["pactl", "get-default-source"], stderr=subprocess.DEVNULL, text=True, timeout=3).strip()
                 if any(k in cur_src.lower() for k in ("blackshark", "kraken", "razer")) and cur_src != hw_src:
-                    subprocess.run(["pactl", "set-default-source", hw_src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    subprocess.run(["pactl", "set-default-source", hw_src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
             except Exception:
                 pass
     except Exception:
@@ -193,6 +200,11 @@ def get_status(fd, dev_info=None):
     status["mic"], status["mic_profiles"] = load_mic_settings(), list(load_mic_profiles().keys())
     status["spatial"], status["spatial_profiles"] = get_spatial_status(), list_spatial_profiles()
     status["audio_target"], status["system_check"] = load_audio_target(), get_system_check(dev_info)
+    status["audio_warnings"] = {
+        "sinks_over_100": sorted(
+            name for name, (vol, _muted) in get_sinks_volume_mute_map().items() if vol is not None and vol > 100
+        )
+    }
     return status
 
 
@@ -224,6 +236,34 @@ def _sync_hid_preferences(fd, caps):
             cmd_dnd(fd, "on" if target_dnd else "off")
 
 
+def _sync_spatial_on_restore(sp):
+    """Reconcile spatial profile, gain, and service state without redundant restarts."""
+    prof = str(sp.get("profile") or "").lower().strip()
+    want_on = bool(sp.get("enabled", False))
+    target_wav, expected_gain = None, 1.0
+    if prof in SPATIAL_PROFILES:
+        target_wav = os.path.join(HRIR_DIR, SPATIAL_PROFILES[prof]["file"])
+        expected_gain = SPATIAL_PROFILES[prof].get("gain", 1.0)
+    elif prof and re.fullmatch(r"[A-Za-z0-9._-]+", prof) and ".." not in prof:
+        hrir_root = os.path.realpath(HRIR_DIR)
+        cand = os.path.realpath(os.path.join(hrir_root, f"{prof}.wav"))
+        target_wav = cand if cand.startswith(hrir_root + os.sep) else None
+    wav_ok = bool(
+        target_wav and os.path.exists(target_wav) and os.path.exists(ACTIVE_HRIR)
+        and os.path.realpath(ACTIVE_HRIR) == os.path.realpath(target_wav)
+    )
+    gain_ok = not spatial_conf_needs_gain_update(os.path.join(CONFIG_DIR, "spatial-7.1.conf"), expected_gain)
+    if target_wav and os.path.exists(target_wav) and (not wav_ok or not gain_ok):
+        cmd_spatial_profile(prof)
+    cur_on = get_current_default_sink() == SPATIAL_SINK_NAME
+    if want_on and (not cur_on or not is_spatial_service_running()):
+        _spatial_enable(sp, reload_dsp=False)
+    elif not want_on and cur_on:
+        _spatial_disable(sp, reload_dsp=False)
+    elif want_on:
+        ensure_spatial_out_linked_to_easyeffects()
+
+
 def cmd_sync(fd):
     """Restore and synchronize all saved hardware and DSP settings."""
     ensure_runtime_environment()
@@ -232,10 +272,10 @@ def cmd_sync(fd):
     eq_mode = mode_info.get("mode", "hardware") if caps.get("hw_eq", False) else "software"
     active_preset = mode_info.get("software_preset", "AutoEQ (Harman Studio)") if eq_mode == "software" else (get_active_preset_name() or "AutoEQ (Harman)")
     for label, fn in [
+        ("spatial audio", lambda: _sync_spatial_on_restore(load_spatial_state())),
         ("output DSP", apply_output_dsp),
         ("active EQ", lambda: (raw_write_hardware_bands(fd, [0] * 10) if eq_mode == "software" else cmd_eq_preset(fd, active_preset)) if (fd and caps.get("hw_eq", False)) else None),
         ("sidetone", lambda: (lambda st: cmd_sidetone(fd, "on", str(st.get("level", 10))) if st.get("enabled") else cmd_sidetone(fd, "off"))(load_sidetone())),
-        ("spatial audio", lambda: (lambda sp: (cmd_spatial_profile(sp["profile"]) if sp.get("profile") else None, cmd_spatial("on" if sp.get("enabled") else "off")))(load_spatial_state())),
     ]:
         try:
             fn()

@@ -164,7 +164,7 @@ def _service_is_active(unit_name):
     if not has_user_systemd():
         return False
     try:
-        res = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit_name])
+        res = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit_name], timeout=3)
         return res.returncode == 0
     except Exception:
         return False

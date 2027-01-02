@@ -177,7 +177,7 @@ def is_easyeffects_process_running():
     """Return True if an easyeffects process is active, using pgrep or /proc fallback."""
     if shutil.which("pgrep"):
         try:
-            return subprocess.run(["pgrep", "-x", "easyeffects"], capture_output=True).returncode == 0
+            return subprocess.run(["pgrep", "-x", "easyeffects"], capture_output=True, timeout=2).returncode == 0
         except Exception:
             pass
     try:
@@ -229,12 +229,12 @@ def ensure_easyeffects_running():
     env = build_ee_subprocess_env(headless_ok=True)
     try:
         if has_user_systemd() and shutil.which("systemd-run"):
-            subprocess.run(["systemctl", "--user", "reset-failed", "easyeffects-user.service"], capture_output=True)
+            subprocess.run(["systemctl", "--user", "reset-failed", "easyeffects-user.service"], capture_output=True, timeout=3)
             sys_run_cmd = ["systemd-run", "--user", "--unit=easyeffects-user"]
             for k in _DISPLAY_ENV_KEYS + ("QT_QPA_PLATFORM",):
                 if env.get(k):
                     sys_run_cmd.append(f"--setenv={k}={env[k]}")
-            subprocess.run(sys_run_cmd + launch_cmd, capture_output=True)
+            subprocess.run(sys_run_cmd + launch_cmd, capture_output=True, timeout=5)
         else:
             subprocess.Popen(
                 launch_cmd,
@@ -430,7 +430,7 @@ def make_crossfeed_preset(fcut=700.0, feed=4.5):
 def is_easyeffects_pipeline_alive():
     """Verify EasyEffects SOE nodes exist and easyeffects_sink feeds into ee_soe_*."""
     try:
-        links = subprocess.check_output(["pw-link", "-l"], stderr=subprocess.DEVNULL, text=True)
+        links = subprocess.check_output(["pw-link", "-l"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         in_monitor = False
         for line in links.splitlines():
             if line.startswith("easyeffects_sink:monitor_FL"):
@@ -598,11 +598,11 @@ def _apply_ee7_gsettings_binding(hw_sink, hw_src):
     try:
         schemas = subprocess.check_output(["gsettings", "list-schemas"], stderr=subprocess.DEVNULL, text=True, timeout=1.5)
         if "com.github.wwmm.easyeffects.streamoutputs" in schemas:
-            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streamoutputs", "output-device", hw_sink], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streamoutputs", "use-default-output-device", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streamoutputs", "output-device", hw_sink], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streamoutputs", "use-default-output-device", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
         if hw_src and "com.github.wwmm.easyeffects.streaminputs" in schemas:
-            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streaminputs", "input-device", hw_src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streaminputs", "use-default-input-device", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streaminputs", "input-device", hw_src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            subprocess.run(["gsettings", "set", "com.github.wwmm.easyeffects.streaminputs", "use-default-input-device", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
     ensure_easyeffects_running()
@@ -630,7 +630,7 @@ def _restart_ee_with_binding(ee_cfg, txt, hw_sink, hw_src, running, need_restart
             pass
     ensure_easyeffects_running()
     for _ in range(20):
-        if "easyeffects_sink" in subprocess.run(["pactl", "list", "sinks", "short"], capture_output=True, text=True).stdout:
+        if "easyeffects_sink" in subprocess.run(["pactl", "list", "sinks", "short"], capture_output=True, text=True, timeout=3).stdout:
             break
         time.sleep(0.1)
     time.sleep(0.3)

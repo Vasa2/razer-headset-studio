@@ -53,8 +53,24 @@ from .mic import (
     cmd_sidetone_vol,
 )
 from .spatial import cmd_spatial, cmd_spatial_profile, cmd_spatial_test
-from .storage import load_audio_target, load_eq_mode, load_profiles
+from .storage import export_config_backup, import_config_backup, load_audio_target, load_eq_mode, load_profiles
 from .volume_sync import cmd_audio_target, cmd_language, cmd_sync, cmd_volume_sync, get_status
+
+
+def _cmd_export(dst_path):
+    exported = export_config_backup(dst_path)
+    print(json.dumps({"success": True, "path": dst_path, "files": exported}, ensure_ascii=False))
+
+
+def _cmd_import(src_path):
+    try:
+        restored = import_config_backup(src_path)
+    except Exception as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    with _open_hid_fd() as fd:
+        cmd_sync(fd)
+    print(json.dumps({"success": True, "path": src_path, "files": restored}, ensure_ascii=False))
 
 
 @contextmanager
@@ -140,6 +156,8 @@ Commands:
   probe-hid                Inspect connected Razer HID / Bluetooth / USB / PipeWire hardware
   doctor                   Inspect host Linux distro, missing dependencies, and udev permissions
   open-easyeffects         Launch EasyEffects GUI (auto-detects native or Flatpak installation)
+  export <file>            Export RHS settings and EQ profiles to a JSON backup
+  import <file>            Validate and restore RHS settings from a JSON backup, then sync
   sync                     Restore and sync all saved hardware & DSP settings
 """
 
@@ -193,6 +211,8 @@ def _build_no_hid_dispatch(args, opt1, opt2):
         ("probe-hid", "probe"): (0, None, cmd_probe_hid),
         ("doctor", "system-check", "deps"): (0, None, cmd_doctor),
         ("open-easyeffects", "launch-easyeffects"): (0, None, cmd_open_easyeffects),
+        ("export", "backup"): (3, "Error: export file path required", lambda: _cmd_export(args[2])),
+        ("import", "restore-backup"): (3, "Error: import file path required", lambda: _cmd_import(args[2])),
     }
 
 

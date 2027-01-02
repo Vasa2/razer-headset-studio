@@ -62,7 +62,7 @@ def list_pactl_nodes(kind="sinks"):
     """Return non-virtual physical/Bluetooth PipeWire sinks or sources."""
     items = []
     try:
-        out = subprocess.check_output(["pactl", "-f", "json", "list", kind], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "-f", "json", "list", kind], stderr=subprocess.DEVNULL, text=True, timeout=3)
         raw = json.loads(out)
         for entry in raw:
             name = entry.get("name", "")
@@ -320,7 +320,7 @@ def get_blackshark_sink_name():
         return picked
 
     try:
-        out = subprocess.check_output(["wpctl", "status"], text=True, stderr=subprocess.DEVNULL)
+        out = subprocess.check_output(["wpctl", "status"], text=True, stderr=subprocess.DEVNULL, timeout=3)
         in_sinks = False
         for line in out.splitlines():
             if "Sinks:" in line:
@@ -334,7 +334,7 @@ def get_blackshark_sink_name():
                     if parts:
                         num = parts[0].replace("*", "").replace("│", "").strip()
                         if num.isdigit():
-                            insp = subprocess.check_output(["wpctl", "inspect", num], text=True, stderr=subprocess.DEVNULL)
+                            insp = subprocess.check_output(["wpctl", "inspect", num], text=True, stderr=subprocess.DEVNULL, timeout=3)
                             for insp_line in insp.splitlines():
                                 if "node.name =" in insp_line:
                                     return insp_line.split("=")[1].strip().strip('"')

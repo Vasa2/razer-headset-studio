@@ -3,8 +3,6 @@
 import os
 
 VID_RAZER = "00001532"
-PID_24G = "00000565"
-PID_USB = "0000056E"
 PLUGIN_ID = "blacksharkBattery"
 
 

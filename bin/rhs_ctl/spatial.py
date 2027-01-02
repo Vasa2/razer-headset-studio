@@ -31,14 +31,14 @@ from .storage import atomic_write_text, load_crossfeed, load_spatial_state, read
 
 def get_current_default_sink():
     try:
-        return subprocess.check_output(["pactl", "get-default-sink"], stderr=subprocess.DEVNULL, text=True).strip()
+        return subprocess.check_output(["pactl", "get-default-sink"], stderr=subprocess.DEVNULL, text=True, timeout=3).strip()
     except Exception:
         return ""
 
 
 def is_sink_available(sink_name):
     try:
-        out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         return any(len(line.split()) >= 2 and line.split()[1] == sink_name for line in out.splitlines())
     except Exception:
         return False
@@ -51,7 +51,7 @@ def is_spatial_sink_available():
 def is_spatial_service_running():
     if has_user_systemd():
         try:
-            res = subprocess.run(["systemctl", "--user", "is-active", "--quiet", SPATIAL_SERVICE])
+            res = subprocess.run(["systemctl", "--user", "is-active", "--quiet", SPATIAL_SERVICE], timeout=3)
             if res.returncode == 0:
                 return True
         except Exception:
@@ -61,7 +61,7 @@ def is_spatial_service_running():
 
 def _start_spatial_service():
     if has_user_systemd():
-        subprocess.run(["systemctl", "--user", "start", SPATIAL_SERVICE], check=False)
+        subprocess.run(["systemctl", "--user", "start", SPATIAL_SERVICE], check=False, timeout=5)
     else:
         pipewire_bin = shutil.which("pipewire")
         sp_conf = os.path.join(CONFIG_DIR, "spatial-7.1.conf")
@@ -71,10 +71,10 @@ def _start_spatial_service():
 
 def _restart_spatial_service():
     if has_user_systemd():
-        subprocess.run(["systemctl", "--user", "restart", SPATIAL_SERVICE], check=False)
+        subprocess.run(["systemctl", "--user", "restart", SPATIAL_SERVICE], check=False, timeout=5)
     else:
         if shutil.which("pkill"):
-            subprocess.run(["pkill", "-u", str(os.getuid()), "-f", r"pipewire.*spatial-7\.1\.conf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["pkill", "-u", str(os.getuid()), "-f", r"pipewire.*spatial-7\.1\.conf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
         time.sleep(0.15)
         _start_spatial_service()
 
@@ -104,7 +104,7 @@ def find_fallback_sink():
     if hw and is_sink_available(hw):
         return hw
     try:
-        out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         for line in out.splitlines():
             parts = line.split()
             if len(parts) >= 2:
@@ -118,7 +118,7 @@ def find_fallback_sink():
 
 def get_node_id_by_name(node_name):
     try:
-        out = subprocess.check_output(["pw-dump", "Node"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pw-dump", "Node"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         for n in json.loads(out):
             props = n.get("info", {}).get("props", {})
             if props.get("node.name") == node_name:
@@ -131,15 +131,15 @@ def get_node_id_by_name(node_name):
 def clear_stream_target_overrides():
     """Clear forced target.node / target.object from PipeWire metadata for playback streams."""
     try:
-        out = subprocess.check_output(["pw-dump", "Node"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pw-dump", "Node"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         for n in json.loads(out):
             props = n.get("info", {}).get("props", {})
             media_class = props.get("media.class", "")
             node_name = props.get("node.name", "")
             node_id = n.get("id")
             if media_class == "Stream/Output/Audio" and node_name not in (SPATIAL_OUT_NAME, "BlackShark_Sidetone"):
-                subprocess.run(["pw-metadata", "-d", "-n", "default", str(node_id), "target.node"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                subprocess.run(["pw-metadata", "-d", "-n", "default", str(node_id), "target.object"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["pw-metadata", "-d", "-n", "default", str(node_id), "target.node"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+                subprocess.run(["pw-metadata", "-d", "-n", "default", str(node_id), "target.object"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
 
@@ -147,7 +147,7 @@ def clear_stream_target_overrides():
 def ensure_wireplumber_routing_clean():
     """Ensure WirePlumber does not pin streams and EasyEffects respects the default sink."""
     try:
-        subprocess.run(["wpctl", "settings", "node.stream.restore-target", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["wpctl", "settings", "node.stream.restore-target", "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
     try:
@@ -178,14 +178,14 @@ def ensure_wireplumber_routing_clean():
 
 def ensure_spatial_out_linked_to_easyeffects():
     try:
-        out = subprocess.check_output(["pw-link", "-io"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pw-link", "-io"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         if "easyeffects_sink:playback_FL" in out and "blackshark_spatial_out:output_FL" in out:
-            subprocess.run(["pw-link", "blackshark_spatial_out:output_FL", "easyeffects_sink:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["pw-link", "blackshark_spatial_out:output_FR", "easyeffects_sink:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["pw-link", "blackshark_spatial_out:output_FL", "easyeffects_sink:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            subprocess.run(["pw-link", "blackshark_spatial_out:output_FR", "easyeffects_sink:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
             hw_sink = get_blackshark_sink_name()
             if hw_sink:
-                subprocess.run(["pw-link", "-d", "blackshark_spatial_out:output_FL", f"{hw_sink}:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                subprocess.run(["pw-link", "-d", "blackshark_spatial_out:output_FR", f"{hw_sink}:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["pw-link", "-d", "blackshark_spatial_out:output_FL", f"{hw_sink}:playback_FL"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+                subprocess.run(["pw-link", "-d", "blackshark_spatial_out:output_FR", f"{hw_sink}:playback_FR"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
 
@@ -194,7 +194,7 @@ def get_sinks_volume_mute_map():
     """Read volume percent and mute state for all sinks in a single pactl JSON call."""
     result = {}
     try:
-        out = subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         for entry in json.loads(out):
             name = entry.get("name", "")
             if not name:
@@ -215,7 +215,7 @@ def get_sink_volume_percent(sink_name):
     if not sink_name:
         return None
     try:
-        out = subprocess.check_output(["pactl", "get-sink-volume", sink_name], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "get-sink-volume", sink_name], stderr=subprocess.DEVNULL, text=True, timeout=3)
         m = re.search(r"(\d+)%", out)
         if m:
             return int(m.group(1))
@@ -228,7 +228,7 @@ def is_sink_muted(sink_name):
     if not sink_name:
         return False
     try:
-        out = subprocess.check_output(["pactl", "get-sink-mute", sink_name], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "get-sink-mute", sink_name], stderr=subprocess.DEVNULL, text=True, timeout=3)
         return "yes" in out.lower()
     except Exception:
         return False
@@ -238,7 +238,7 @@ def set_sink_volume_percent(sink_name, percent):
     if not sink_name:
         return
     try:
-        subprocess.run(["pactl", "set-sink-volume", sink_name, f"{int(percent)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["pactl", "set-sink-volume", sink_name, f"{int(percent)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
 
@@ -247,7 +247,7 @@ def set_sink_muted(sink_name, muted):
     if not sink_name:
         return
     try:
-        subprocess.run(["pactl", "set-sink-mute", sink_name, "1" if muted else "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["pactl", "set-sink-mute", sink_name, "1" if muted else "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
     except Exception:
         pass
 
@@ -256,7 +256,7 @@ def move_sink_inputs_to(target_sink):
     if not target_sink:
         return
     try:
-        out = subprocess.check_output(["pactl", "list", "sink-inputs"], stderr=subprocess.DEVNULL, text=True)
+        out = subprocess.check_output(["pactl", "list", "sink-inputs"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         current_input = None
         is_ignored_stream = False
         inputs_to_move = []
@@ -285,7 +285,7 @@ def move_sink_inputs_to(target_sink):
 
         for inp in inputs_to_move:
             try:
-                subprocess.run(["pactl", "move-sink-input", str(inp), target_sink], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["pactl", "move-sink-input", str(inp), target_sink], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
             except Exception:
                 pass
     except Exception:
@@ -296,10 +296,10 @@ def apply_default_sink(sink_name):
     """Set default sink across pactl, wpctl, metadata, and move playback streams."""
     if not sink_name:
         return
-    subprocess.run(["pactl", "set-default-sink", sink_name], check=False)
+    subprocess.run(["pactl", "set-default-sink", sink_name], check=False, timeout=3)
     wp_id = get_node_id_by_name(sink_name)
     if wp_id:
-        subprocess.run(["wpctl", "set-default", str(wp_id)], check=False)
+        subprocess.run(["wpctl", "set-default", str(wp_id)], check=False, timeout=3)
     clear_stream_target_overrides()
     move_sink_inputs_to(sink_name)
 
@@ -326,6 +326,15 @@ def get_spatial_status():
 
 def list_spatial_profiles():
     return list(SPATIAL_PROFILES.values())
+
+
+def spatial_conf_needs_gain_update(sp_conf_path, gain_val):
+    """Return True if spatial-7.1.conf exists and its convolver gain differs from gain_val."""
+    if not os.path.exists(sp_conf_path):
+        return False
+    content = read_text_safe(sp_conf_path, "")
+    updated = re.sub(r"(label = convolver[^\n]*\bgain = )\d+(?:\.\d+)?", lambda m: f"{m.group(1)}{float(gain_val):.3f}", content)
+    return bool(updated and updated != content)
 
 
 def apply_spatial_conf_gain(sp_conf_path, gain_val):
@@ -355,7 +364,7 @@ def _finalize_spatial_activation():
         set_sink_muted(SPATIAL_SINK_NAME, is_sink_muted(hw_sink))
 
 
-def _spatial_enable(state):
+def _spatial_enable(state, reload_dsp=True):
     ensure_runtime_environment()
     ensure_wireplumber_routing_clean()
     ensure_easyeffects_running()
@@ -377,13 +386,13 @@ def _spatial_enable(state):
     ensure_volume_sync_service_running()
     state["enabled"] = True
     save_spatial_state(state)
-    if load_crossfeed().get("enabled", False):
+    if reload_dsp and load_crossfeed().get("enabled", False):
         from .eq import apply_output_dsp
         apply_output_dsp()
     print(f"OK: Razer Spatial Audio (7.1 Surround) enabled [Profile: {SPATIAL_PROFILES.get(prof_id, {}).get('name', prof_id)}]")
 
 
-def _spatial_disable(state):
+def _spatial_disable(state, reload_dsp=True):
     ensure_easyeffects_running()
     fallback = find_fallback_sink()
     if fallback:
@@ -397,7 +406,7 @@ def _spatial_disable(state):
     ensure_volume_sync_service_running()
     state["enabled"] = False
     save_spatial_state(state)
-    if load_crossfeed().get("enabled", False):
+    if reload_dsp and load_crossfeed().get("enabled", False):
         from .eq import apply_output_dsp
         apply_output_dsp()
     print(f"OK: Razer Spatial Audio (7.1 Surround) disabled [Default sink restored to: {fallback}]")
@@ -472,7 +481,7 @@ def cmd_spatial_test():
     """Play or stop the 8-channel 7.1 surround directional test WAV."""
     try:
         if shutil.which("pgrep"):
-            out = subprocess.check_output(["pgrep", "-u", str(os.getuid()), "-f", "channel_test_71.wav"], text=True).strip()
+            out = subprocess.check_output(["pgrep", "-u", str(os.getuid()), "-f", "channel_test_71.wav"], text=True, timeout=2).strip()
             pids = [int(p.strip()) for p in out.splitlines() if p.strip().isdigit()]
             killed = False
             for p in pids:

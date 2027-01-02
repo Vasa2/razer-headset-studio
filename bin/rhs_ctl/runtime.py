@@ -117,7 +117,7 @@ def _sync_systemd_units():
         except Exception:
             pass
     if reload_needed and has_user_systemd():
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=5)
 
 
 def ensure_runtime_environment():
@@ -133,12 +133,12 @@ def ensure_volume_sync_service_running():
     try:
         ensure_runtime_environment()
         if has_user_systemd():
-            p = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "blackshark-volume-sync"], capture_output=True)
+            p = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "blackshark-volume-sync"], capture_output=True, timeout=3)
             if p.returncode != 0:
-                subprocess.run(["systemctl", "--user", "start", "blackshark-volume-sync"], check=False)
+                subprocess.run(["systemctl", "--user", "start", "blackshark-volume-sync"], check=False, timeout=5)
         else:
             if shutil.which("pgrep"):
-                p = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", "blackshark-ctl.*volume-sync"], capture_output=True)
+                p = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", "blackshark-ctl.*volume-sync"], capture_output=True, timeout=2)
                 if p.returncode == 0:
                     return
             subprocess.Popen([CTL_BIN, "volume-sync"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

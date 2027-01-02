@@ -28,8 +28,8 @@
 | Раздел | Функции |
 | :--- | :--- |
 | **Заряд и телеметрия** | 2.4 GHz HyperSpeed HID, USB-C, UPower / `sysfs`, уведомления о заряде, расчёт остатка времени, компактный виджет DankBar |
-| **Звук и студийный DSP** | Аппаратный 10-полосный EQ (`BlackShark V2 HS / V2 Pro 2023`), 64-bit параметрический/графический EQ в EasyEffects, импорт AutoEQ, Bass Boost, Voice Clarity, нормализация |
-| **7.1 Virtual Surround** | Конвольвер PipeWire HeSuVi с 8 встроенными профилями HRIR (`razer_thx`, `gsx`, `atmos`, `dtshx`, `sbx100`, `cmss`, `waves`, `sonic`) и тестом 8 каналов |
+| **Звук и студийный DSP** | Аппаратный 10-полосный EQ (`BlackShark V2 HS / V2 Pro 2023`), 64-bit параметрический/графический EQ в EasyEffects, импорт AutoEQ, Bass Boost, Voice Clarity, Air Clarity (Exciter), нормализация, BS2B Crossfeed, Pre-Limiter Boost (`0..+12 dB`) и режимы лимитера `Low-Latency (2 ms)` / `True Peak (5 ms)` |
+| **7.1 Virtual Surround** | Конвольвер PipeWire HeSuVi с 9 встроенными профилями HRIR (`razer_thx`, `gsx`, `atmos`, `dtshx`, `sbx100`, `sbx33`, `cmss`, `waves`, `sonic`) и тестом 8 каналов |
 | **Микрофон и Sidetone** | Post-DSP самопрослушивание (`pw-loopback`), шумоподавление RNNoise, голосовой порог (Voice Gate), Autogain и 10-полосный EQ микрофона |
 | **Несколько гарнитур и роутинг** | Приоритет `Game` над `Chat` для двойных DAC, автоподбор микрофона с той же USB-карты, переключение устройства через `audio-target` |
 | **Кросс-дистрибутивная проверка** | Автоопределение ОС (`/etc/os-release`), проверка пакетов, поддержка Flatpak / EasyEffects v7 и v8, систем без systemd и прав `udev` |
@@ -86,6 +86,12 @@ cd ~/.config/dms/plugins/blacksharkBattery
 ./install.sh --udev
 ```
 
+Чтобы удалить ссылки плагина и пользовательские службы systemd:
+
+```bash
+./install.sh --uninstall
+```
+
 Перезагрузите плагин и добавьте **RHS** на панель DankBar:
 
 ```bash
@@ -97,10 +103,16 @@ dms ipc call plugins reload blacksharkBattery
 `install.sh` создаёт в `~/.local/bin/` сразу обе ссылки — `rhs-ctl` и `blackshark-ctl`:
 
 ```bash
-rhs-ctl status --json          # Полный статус гарнитуры, DSP, Spatial и system_check
+rhs-ctl status --json          # Полный статус гарнитуры, DSP, Spatial, audio_warnings и system_check
 rhs-ctl doctor                 # Проверка дистрибутива, недостающих пакетов и прав udev
+rhs-ctl air-clarity set 6      # Чёткость высоких частот Exciter (1-15 dB)
+rhs-ctl crossfeed on|off       # Переключение BS2B Crossfeed (автобайпас в 7.1)
+rhs-ctl dsp-quality hifi       # Режим лимитера: low-latency (2 ms) или hifi (5 ms True Peak)
+rhs-ctl pre-limiter-boost 6    # Чистое усиление перед лимитером (0..+12 dB)
 rhs-ctl spatial on|off|toggle  # Переключение 7.1 Virtual Surround
-rhs-ctl spatial-profile atmos  # Смена HRIR-профиля
+rhs-ctl spatial-profile sbx33  # Смена HRIR-профиля (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)
+rhs-ctl export backup.json     # Экспорт настроек и профилей EQ в JSON-бэкап
+rhs-ctl import backup.json     # Валидация и восстановление настроек из JSON-бэкапа с синхронизацией
 rhs-ctl probe-hid              # Диагностика USB / HID / PipeWire устройств Razer
 rhs-ctl sync                   # Восстановление всех сохранённых параметров
 ```

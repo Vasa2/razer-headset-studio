@@ -642,6 +642,47 @@ PluginSettings {
     }
 
     WatchedFile {
+        id: airClarityWatcher
+        path: root.configDir + "/air_clarity.json"
+        onLoaded: {
+            var ac = root._readWatcherJson(airClarityWatcher);
+            root._applySettingAndSyncUi(typeof tabAudio !== "undefined" ? tabAudio : null, "airClarityToggle", "airClarityEnabled", ac.enabled, "airClaritySlider", "airClarityLevel", ac.level);
+        }
+    }
+
+    WatchedFile {
+        id: crossfeedWatcher
+        path: root.configDir + "/crossfeed.json"
+        onLoaded: {
+            var cf = root._readWatcherJson(crossfeedWatcher);
+            root._applySettingAndSyncUi(typeof tabAudio !== "undefined" ? tabAudio : null, "crossfeedToggle", "crossfeedEnabled", cf.enabled, null, "", undefined);
+        }
+    }
+
+    WatchedFile {
+        id: dspQualityWatcher
+        path: root.configDir + "/dsp_quality.json"
+        onLoaded: {
+            var q = (dspQualityWatcher.text() || "").trim().toLowerCase();
+            var norm = q === "hifi" ? "hifi" : "low-latency";
+            root.saveSetting("dspQuality", norm);
+            if (typeof tabAudio !== "undefined" && tabAudio && tabAudio.loadValue) tabAudio.loadValue();
+        }
+    }
+
+    WatchedFile {
+        id: preLimiterBoostWatcher
+        path: root.configDir + "/pre_limiter_boost.json"
+        onLoaded: {
+            var pb = root._readWatcherJson(preLimiterBoostWatcher);
+            if (pb.level !== undefined) {
+                root.saveSetting("preLimiterBoostLevel", Math.max(0, Math.min(12, Math.round(Number(pb.level)))));
+                if (typeof tabAudio !== "undefined" && tabAudio && tabAudio.loadValue) tabAudio.loadValue();
+            }
+        }
+    }
+
+    WatchedFile {
         id: sidetoneWatcher
         path: root.configDir + "/sidetone.json"
         onLoaded: {

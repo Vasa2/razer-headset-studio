@@ -548,3 +548,83 @@ def save_language(lang_code):
     with file_lock(LANGUAGE_FILE):
         atomic_write_text(LANGUAGE_FILE, lang_code)
     update_dms_plugin_fields({"language": lang_code})
+
+
+def _get_export_entries():
+    return {
+        "active_preset.txt": (ACTIVE_PRESET_FILE, "text"),
+        "air_clarity.json": (AIR_CLARITY_FILE, "json"),
+        "audio_target.json": (AUDIO_TARGET_FILE, "json"),
+        "bass_boost.json": (BASS_BOOST_FILE, "json"),
+        "crossfeed.json": (CROSSFEED_FILE, "json"),
+        "dsp_quality.json": (DSP_QUALITY_FILE, "text"),
+        "eq_mode.json": (EQ_MODE_FILE, "json"),
+        "eq_profiles.json": (PROFILES_FILE, "json"),
+        "language.txt": (LANGUAGE_FILE, "text"),
+        "mic_eq_profiles.json": (MIC_PROFILES_FILE, "json"),
+        "mic_settings.json": (MIC_SETTINGS_FILE, "json"),
+        "pre_limiter_boost.json": (PRE_LIMITER_BOOST_FILE, "json"),
+        "sidetone.json": (SIDETONE_FILE, "json"),
+        "software_eq_profiles.json": (SW_PROFILES_FILE, "json"),
+        "sound_normalization.json": (SOUND_NORM_FILE, "json"),
+        "spatial.json": (SPATIAL_FILE, "json"),
+        "voice_clarity.json": (VOICE_CLARITY_FILE, "json"),
+    }
+
+
+def export_config_backup(dst_path):
+    """Export allowlisted RHS config files into a single versioned JSON backup."""
+    files = {}
+    for key, (path, kind) in _get_export_entries().items():
+        if not os.path.exists(path):
+            continue
+        if kind == "json":
+            val = load_json_safe(path)
+            if isinstance(val, dict):
+                files[key] = val
+        else:
+            files[key] = read_text_safe(path, "").strip()
+    payload = {"schema": "rhs-config-backup", "version": 1, "files": files}
+    atomic_write_json(dst_path, payload, ensure_ascii=False)
+    return sorted(files.keys())
+
+
+def _validate_backup_files(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("files"), dict):
+        raise ValueError("Invalid backup format: expected JSON object with 'files' map")
+    if payload.get("schema") not in (None, "rhs-config-backup"):
+        raise ValueError(f"Unsupported backup schema: {payload.get('schema')}")
+    entries = _get_export_entries()
+    config_root = os.path.realpath(CONFIG_DIR)
+    staged = []
+    for key, val in payload["files"].items():
+        if key not in entries or "/" in key or "\\" in key or ".." in key:
+            raise ValueError(f"Disallowed config key in backup: {key}")
+        path, kind = entries[key]
+        real_dst = os.path.realpath(path)
+        if not real_dst.startswith(config_root + os.sep):
+            raise ValueError(f"Refusing to write outside CONFIG_DIR for key: {key}")
+        if kind == "json" and not isinstance(val, dict):
+            raise ValueError(f"Expected JSON object for key: {key}")
+        if kind == "text" and (not isinstance(val, str) or "\x00" in val):
+            raise ValueError(f"Expected clean string for key: {key}")
+        staged.append((key, path, kind, val))
+    return staged
+
+
+def import_config_backup(src_path):
+    """Validate and atomically restore allowlisted RHS config files from a JSON backup."""
+    if not os.path.exists(src_path):
+        raise FileNotFoundError(f"Backup file not found: {src_path}")
+    with open(src_path, "r", encoding="utf-8") as f:
+        payload = json.load(f)
+    staged = _validate_backup_files(payload)
+    restored = []
+    for key, path, kind, val in staged:
+        with file_lock(path):
+            if kind == "json":
+                atomic_write_json(path, val, ensure_ascii=False)
+            else:
+                atomic_write_text(path, val.strip())
+        restored.append(key)
+    return sorted(restored)

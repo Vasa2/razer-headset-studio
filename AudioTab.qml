@@ -388,6 +388,9 @@ Column {
     property alias voiceClaritySlider: voiceClarityCard.sliderItem
     property alias soundNormToggle: soundNormCard.toggleItem
     property alias soundNormSlider: soundNormCard.sliderItem
+    property alias airClarityToggle: airClarityCard.toggleItem
+    property alias airClaritySlider: airClarityCard.sliderItem
+    property alias crossfeedToggle: crossfeedCard.toggleItem
     property alias spatialAudioToggle: spatialAudioToggle
     width: parent ? parent.width : 0
     visible: root.selectedTab === 1

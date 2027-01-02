@@ -28,8 +28,8 @@
 | Area | Capabilities |
 | :--- | :--- |
 | **Battery & Telemetry** | 2.4 GHz HyperSpeed HID, USB-C wired, UPower / `sysfs`, charging alerts, remaining time estimate, compact DankBar pill |
-| **Audio & Studio DSP** | 10-band onboard hardware EQ (`BlackShark V2 HS / V2 Pro 2023`), 64-bit EasyEffects parametric/graphic EQ, AutoEQ import, Bass Boost, Voice Clarity, Sound Normalization |
-| **7.1 Virtual Surround** | PipeWire HeSuVi convolver with 8 bundled HRIR profiles (`razer_thx`, `gsx`, `atmos`, `dtshx`, `sbx100`, `cmss`, `waves`, `sonic`) + 8-channel test |
+| **Audio & Studio DSP** | 10-band onboard hardware EQ (`BlackShark V2 HS / V2 Pro 2023`), 64-bit EasyEffects parametric/graphic EQ, AutoEQ import, Bass Boost, Voice Clarity, Air Clarity (Exciter), Sound Normalization, BS2B Crossfeed, Pre-Limiter Boost (`0..+12 dB`), and `Low-Latency (2 ms)` / `True Peak (5 ms)` limiter modes |
+| **7.1 Virtual Surround** | PipeWire HeSuVi convolver with 9 bundled HRIR profiles (`razer_thx`, `gsx`, `atmos`, `dtshx`, `sbx100`, `sbx33`, `cmss`, `waves`, `sonic`) + 8-channel test |
 | **Microphone & Sidetone** | Post-DSP `pw-loopback` sidetone, RNNoise suppression, Voice Gate, Autogain, and 10-band mic EQ |
 | **Multi-Headset & Routing** | Auto-priority for dual-endpoint DACs (`Game` over `Chat`), automatic USB card mic matching, per-target switching via `audio-target` |
 | **Cross-Distro Diagnostics** | Auto-detects host OS (`/etc/os-release`), missing audio packages, Flatpak/v7/v8 EasyEffects, non-systemd setups, and missing `udev` permissions |
@@ -86,6 +86,12 @@ Enable non-root USB HID permissions (needed for BlackShark onboard DSP EQ, sleep
 ./install.sh --udev
 ```
 
+To remove the plugin symlinks, systemd user units, and optionally config files:
+
+```bash
+./install.sh --uninstall
+```
+
 Reload DMS and add **RHS** to DankBar:
 
 ```bash
@@ -97,10 +103,16 @@ dms ipc call plugins reload blacksharkBattery
 `install.sh` links both `rhs-ctl` and `blackshark-ctl` into `~/.local/bin/`:
 
 ```bash
-rhs-ctl status --json          # Full headset, DSP, spatial & system check JSON
+rhs-ctl status --json          # Full headset, DSP, spatial, audio_warnings & system check JSON
 rhs-ctl doctor                 # Check Linux distro, missing packages & udev permissions
+rhs-ctl air-clarity set 6      # Set high-frequency Exciter clarity (1-15 dB)
+rhs-ctl crossfeed on|off       # Toggle BS2B stereo crossfeed (auto-bypassed in 7.1)
+rhs-ctl dsp-quality hifi       # Switch limiter mode: low-latency (2 ms) or hifi (5 ms True Peak)
+rhs-ctl pre-limiter-boost 6    # Set clean gain before limiter (0 to +12 dB)
 rhs-ctl spatial on|off|toggle  # Toggle 7.1 Virtual Surround
-rhs-ctl spatial-profile atmos  # Switch HRIR profile
+rhs-ctl spatial-profile sbx33  # Switch HRIR profile (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)
+rhs-ctl export backup.json     # Export RHS settings and EQ profiles to a JSON backup
+rhs-ctl import backup.json     # Validate and restore RHS settings from backup, then sync
 rhs-ctl probe-hid              # Inspect connected Razer USB / HID / PipeWire nodes
 rhs-ctl sync                   # Restore all saved hardware & DSP profiles
 ```

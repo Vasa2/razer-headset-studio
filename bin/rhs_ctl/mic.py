@@ -52,13 +52,14 @@ def is_sidetone_loopback_running():
                 ["systemctl", "--user", "is-active", "blackshark-sidetone"],
                 text=True,
                 stderr=subprocess.DEVNULL,
+                timeout=3,
             ).strip()
             if out == "active":
                 return True
         except Exception:
             pass
     try:
-        p = subprocess.run(["pgrep", "-f", "BlackShark_Sidetone"], capture_output=True)
+        p = subprocess.run(["pgrep", "-f", "BlackShark_Sidetone"], capture_output=True, timeout=2)
         return p.returncode == 0
     except Exception:
         return False
@@ -66,7 +67,7 @@ def is_sidetone_loopback_running():
 
 def get_sidetone_stream_node_id():
     try:
-        out = subprocess.check_output(["wpctl", "status"], text=True, stderr=subprocess.DEVNULL)
+        out = subprocess.check_output(["wpctl", "status"], text=True, stderr=subprocess.DEVNULL, timeout=3)
         for line in out.splitlines():
             if "output.BlackShark_Sidetone" in line:
                 parts = line.strip().split(".")
@@ -83,7 +84,7 @@ def set_sidetone_stream_volume(level):
     norm_vol = max(0.0, min(1.0, float(level) / 15.0))
     node_id = get_sidetone_stream_node_id()
     if node_id:
-        subprocess.run(["wpctl", "set-volume", str(node_id), f"{norm_vol:.2f}"], capture_output=True)
+        subprocess.run(["wpctl", "set-volume", str(node_id), f"{norm_vol:.2f}"], capture_output=True, timeout=3)
         return True
     return False
 
@@ -152,9 +153,9 @@ def apply_mic_settings():
 
 def _stop_sidetone_loopback():
     if has_user_systemd():
-        subprocess.run(["systemctl", "--user", "stop", "blackshark-sidetone"], capture_output=True)
+        subprocess.run(["systemctl", "--user", "stop", "blackshark-sidetone"], capture_output=True, timeout=5)
     if shutil.which("pkill"):
-        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "pw-loopback.*BlackShark_Sidetone"], capture_output=True)
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "pw-loopback.*BlackShark_Sidetone"], capture_output=True, timeout=3)
 
 
 def cmd_sidetone(fd, on_str, vol_str=None):
@@ -180,7 +181,7 @@ def cmd_sidetone(fd, on_str, vol_str=None):
         return print("Warning: No output sink found for sidetone monitoring", file=sys.stderr)
     loop_cmd = ["pw-loopback", "-n", "BlackShark_Sidetone", "-l", "1", "-C", "easyeffects_source", "-P", sink_target]
     if has_user_systemd() and shutil.which("systemd-run"):
-        subprocess.run(["systemd-run", "--user", "--unit=blackshark-sidetone"] + loop_cmd, capture_output=True)
+        subprocess.run(["systemd-run", "--user", "--unit=blackshark-sidetone"] + loop_cmd, capture_output=True, timeout=5)
     else:
         subprocess.Popen(loop_cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(15):
