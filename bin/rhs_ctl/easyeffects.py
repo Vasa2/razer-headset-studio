@@ -348,7 +348,7 @@ def make_eq_channel_bands(gains):
     return {f"band{i}": make_eq_band(f, gains[i], q=1.4) for i, f in enumerate(freqs)}
 
 
-def make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0):
+def make_limiter_preset(threshold=-0.8, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=False, mode="Herm Wide", alr_knee=-2.0):
     """Build an EasyEffects 8.x LSP Limiter block obeying LSP attack/release bounds."""
     la = max(0.1, float(lookahead))
     atk = min(float(attack), la)

@@ -123,7 +123,7 @@ Commands:
   air-clarity <on|off|set> [lvl] Toggle high-frequency Exciter clarity (1-15 dB)
   crossfeed <on|off>       Toggle BS2B stereo crossfeed (auto-bypassed in 7.1)
   dsp-quality [low-latency|hifi] Query or set limiter quality (Half x2 vs True Peak/24 bit)
-  pre-limiter-boost [0-6]  Set clean gain before limiter (0 to +6 dB)
+  pre-limiter-boost [0-12] Set clean gain before limiter (0 to +12 dB)
   spatial <on|off|toggle|status> Toggle or query 7.1 Virtual Surround (PipeWire HeSuVi)
   spatial-profile <profile>Set spatial HRIR profile (razer_thx, gsx, atmos, dtshx, sbx100, sbx33, cmss, waves, sonic)
   spatial-test             Play 7.1 surround sound 8-channel directional test

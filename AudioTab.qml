@@ -569,7 +569,7 @@ Column {
                     spacing: 2
                     anchors.verticalCenter: parent.verticalCenter
                     StyledText { text: "Pre-Limiter Boost"; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Medium; color: Theme.surfaceText }
-                    StyledText { text: root.tr("Чистое усиление перед лимитером True Peak (0..+6 дБ) вместо перегруза PipeWire >100%"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText; width: parent.width; wrapMode: Text.WordWrap }
+                    StyledText { text: root.tr("Чистое усиление перед лимитером True Peak (0..+12 дБ) вместо перегруза PipeWire >100%"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceVariantText; width: parent.width; wrapMode: Text.WordWrap }
                 }
                 Rectangle {
                     id: preBoostBadge
@@ -592,7 +592,7 @@ Column {
                 id: preBoostSlider
                 width: parent.width
                 minimum: 0
-                maximum: 6
+                maximum: 12
                 unit: root.tr(" дБ")
                 startIcon: "volume_up"
                 wheelEnabled: false

@@ -172,10 +172,10 @@ class EqParserAndMathTests(unittest.TestCase):
         self.assertEqual(out["compressor"]["mode"], "Downward")
         self.assertEqual(out["compressor"]["hpf-mode"], "12 dB/oct")
         self.assertEqual(out["compressor"]["hpf-frequency"], 100.0)
-        self.assertTrue(out["limiter"]["alr"])
+        self.assertFalse(out["limiter"]["alr"])
         self.assertEqual(out["limiter"]["mode"], "Herm Wide")
         self.assertEqual(out["limiter"]["alr-knee"], -2.0)
-        self.assertEqual(out["limiter"]["threshold"], -1.0)
+        self.assertEqual(out["limiter"]["threshold"], -0.8)
         self.assertEqual(out["limiter"]["lookahead"], 2.0)
         self.assertEqual(out["limiter"]["attack"], 2.0)
         self.assertEqual(out["limiter"]["release"], 4.0)
@@ -190,7 +190,7 @@ class EqParserAndMathTests(unittest.TestCase):
             mock.patch.object(eq, "load_crossfeed", return_value={"enabled": True}),
             mock.patch.object(eq, "load_spatial_state", return_value={"enabled": True, "profile": "sbx33"}),
             mock.patch.object(eq, "load_dsp_quality", return_value="hifi"),
-            mock.patch.object(eq, "load_pre_limiter_boost", return_value={"level": 4}),
+            mock.patch.object(eq, "load_pre_limiter_boost", return_value={"level": 9}),
             mock.patch.object(eq, "load_eq_mode", return_value={"mode": "software", "software_preset": "Flat (0 dB)"}),
             mock.patch.object(eq, "load_software_profiles", return_value={"Flat (0 dB)": [0.0] * 10}),
             mock.patch.object(eq, "detect_blackshark_device", return_value={"capabilities": {"hw_eq": True}}),
@@ -198,10 +198,13 @@ class EqParserAndMathTests(unittest.TestCase):
             hifi = eq._build_output_preset_data()
         self.assertEqual(hifi["exciter"]["amount"], 9.0)
         self.assertNotIn("crossfeed", hifi["plugins_order"])
+        self.assertFalse(hifi["limiter"]["alr"])
+        self.assertEqual(hifi["limiter"]["mode"], "Herm Thin")
+        self.assertEqual(hifi["limiter"]["threshold"], -0.3)
         self.assertEqual(hifi["limiter"]["oversampling"], "True Peak/24 bit")
         self.assertEqual(hifi["limiter"]["lookahead"], 5.0)
         self.assertEqual(hifi["limiter"]["release"], 10.0)
-        self.assertEqual(hifi["limiter"]["input-gain"], 4.0)
+        self.assertEqual(hifi["limiter"]["input-gain"], 9.0)
 
         # Pure hardware DSP mode with all software enhancements disabled bypasses limiter for 0 ms latency
         with (

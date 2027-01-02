@@ -367,9 +367,9 @@ def _build_output_preset_data():
     pl_boost = float(load_pre_limiter_boost().get("level", 0))
     if plugins_order or pl_boost > 0.0:
         if load_dsp_quality() == "hifi":
-            lim = make_limiter_preset(threshold=-1.0, attack=5.0, release=10.0, lookahead=5.0, oversampling="True Peak/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+            lim = make_limiter_preset(threshold=-0.3, attack=5.0, release=10.0, lookahead=5.0, oversampling="True Peak/24 bit", alr=False, mode="Herm Thin", alr_knee=-2.0)
         else:
-            lim = make_limiter_preset(threshold=-1.0, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=True, mode="Herm Wide", alr_knee=-2.0)
+            lim = make_limiter_preset(threshold=-0.8, attack=2.0, release=4.0, lookahead=2.0, oversampling="Half x2/24 bit", alr=False, mode="Herm Wide", alr_knee=-2.0)
         lim["input-gain"] = round(pl_boost, 1)
         preset_data["limiter"] = lim
         preset_data["plugins_order"] = plugins_order + ["limiter"]
@@ -860,9 +860,9 @@ def cmd_pre_limiter_boost(val_str=None):
         print(load_pre_limiter_boost()["level"])
         return
     try:
-        lvl = max(0, min(6, int(round(float(str(val_str).strip())))))
+        lvl = max(0, min(12, int(round(float(str(val_str).strip())))))
     except (ValueError, TypeError):
-        print(f"Error: Invalid pre-limiter boost '{val_str}' (expected integer 0-6)", file=sys.stderr)
+        print(f"Error: Invalid pre-limiter boost '{val_str}' (expected integer 0-12)", file=sys.stderr)
         sys.exit(1)
     save_pre_limiter_boost({"level": lvl})
     apply_output_dsp()
